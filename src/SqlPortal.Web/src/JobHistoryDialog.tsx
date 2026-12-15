@@ -7,25 +7,12 @@ import { ErrorState, Icon, LoadingState, Pagination, StatusPill } from './ui';
 
 const historyPageSize = 20;
 
-export function JobHistoryDialog({ job, historyDays, onClose }: {
+export function JobHistoryDialog({ job, onClose }: {
   job: JobIdentity;
-  historyDays: number;
   onClose: () => void;
 }) {
   const dialog = useModalDialog();
   const body = useRef<HTMLDivElement>(null);
-  const [page, setPage] = useState(1);
-  const [revision, setRevision] = useState(0);
-  const { serverName, sqlInstance, jobName } = job;
-  const fetchHistory = useCallback((signal: AbortSignal) => portalApi.jobRuns({
-    server: serverName, sqlInstance, jobName, history: true, historyDays, page, pageSize: historyPageSize,
-  }, signal), [serverName, sqlInstance, jobName, historyDays, page]);
-  const history = useJobData(fetchHistory, revision);
-
-  function changePage(nextPage: number) {
-    setPage(nextPage);
-    body.current?.scrollTo({ top: 0 });
-  }
 
   return (
     <dialog ref={dialog} className="server-detail-modal jobs-dialog jobs-history-dialog" aria-labelledby="job-history-title"
@@ -34,31 +21,48 @@ export function JobHistoryDialog({ job, historyDays, onClose }: {
       <header className="server-detail-modal__header">
         <div>
           <span className="eyebrow">Jobhistorie</span>
-          <h2 id="job-history-title">{jobName}</h2>
-          <p>{sqlInstance} · {historyDays === 1 ? 'Letzte 24 Stunden' : `Letzte ${historyDays} Tage`}</p>
+          <h2 id="job-history-title">{job.jobName}</h2>
+          <p>{job.sqlInstance} · Gesamte Historie</p>
         </div>
         <button className="icon-button" type="button" aria-label="Jobhistorie schließen" onClick={onClose}><Icon name="close" size={19} /></button>
       </header>
       <div className="server-detail-modal__body" ref={body}>
-        {history.loading ? <LoadingState label="Jobhistorie wird geladen" /> :
-          history.failed ? <ErrorState retry={() => setRevision((value) => value + 1)} /> :
-          history.data?.items.length ? (
-            <section className="restore-history" aria-labelledby="job-history-runs">
-              <header>
-                <h3 id="job-history-runs">Erfasste Jobläufe</h3>
-                <strong>{formatNumber(history.data.totalItems)} {history.data.totalItems === 1 ? 'Lauf' : 'Läufe'}</strong>
-              </header>
-              <div className="restore-history-list">
-                {history.data.items.map((run, index) => (
-                  <JobHistoryEntry key={`${history.data?.page}-${index}`} run={run} />
-                ))}
-              </div>
-              {history.data.totalPages > 1 && <Pagination page={history.data.page} totalPages={history.data.totalPages}
-                totalItems={history.data.totalItems} onChange={changePage} />}
-            </section>
-          ) : <div className="jobs-empty" role="status">Für diesen Job sind im gewählten Zeitraum keine Läufe erfasst.</div>}
+        <JobHistory job={job} onPageChange={() => body.current?.scrollTo({ top: 0 })} />
       </div>
     </dialog>
+  );
+}
+
+function JobHistory({ job, onPageChange }: {
+  job: JobIdentity;
+  onPageChange: () => void;
+}) {
+  const [page, setPage] = useState(1);
+  const [revision, setRevision] = useState(0);
+  const fetchHistory = useCallback((signal: AbortSignal) => portalApi.jobRuns({
+    server: job.serverName, sqlInstance: job.sqlInstance, jobName: job.jobName, history: true, page, pageSize: historyPageSize,
+  }, signal), [job, page]);
+  const history = useJobData(fetchHistory, revision);
+
+  if (history.loading) return <LoadingState label="Jobhistorie wird geladen" />;
+  if (history.failed) return <ErrorState retry={() => setRevision((value) => value + 1)} />;
+  if (!history.data?.items.length) return <div className="jobs-empty" role="status">Keine Läufe erfasst.</div>;
+
+  const { items, totalItems, totalPages } = history.data;
+  return (
+    <section className="restore-history" aria-labelledby="job-history-runs">
+      <header>
+        <h3 id="job-history-runs">Erfasste Jobläufe</h3>
+        <strong>{formatNumber(totalItems)} {totalItems === 1 ? 'Lauf' : 'Läufe'}</strong>
+      </header>
+      <div className="restore-history-list">
+        {items.map((run, index) => (
+          <JobHistoryEntry key={`${page}-${index}`} run={run} />
+        ))}
+      </div>
+      {totalPages > 1 && <Pagination page={page} totalPages={totalPages} totalItems={totalItems}
+        onChange={(nextPage) => { setPage(nextPage); onPageChange(); }} />}
+    </section>
   );
 }
 

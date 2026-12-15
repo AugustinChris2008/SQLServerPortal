@@ -285,6 +285,8 @@ export interface JobIdentity {
 }
 
 export interface JobRun extends JobIdentity {
+  totalRuns: number | null;
+  successfulRuns: number | null;
   startedAt: string | null;
   endedAt: string | null;
   duration: string | null;

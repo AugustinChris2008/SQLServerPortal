@@ -1,0 +1,85 @@
+using SqlPortal.Api.Models;
+
+namespace SqlPortal.Api.Data;
+
+internal sealed record BackupInventory(string SqlInstance, string DatabaseName, string? Environment,
+    string? ClusterType, string? Edition);
+
+internal sealed record BackupTotals(string SqlInstance, string DatabaseName, string BackupType,
+    int Successful, int Unsuccessful, DateTimeOffset? LastSuccessUtc, DateTimeOffset? CollectedAtUtc);
+
+internal sealed record BackupRule(string? Environment, string? ClusterType, string? Edition,
+    string? SqlInstance, string? DatabaseName, string? BackupType, int? MaxAgeHours, string? Description)
+{
+    private static bool Matches(string? selector, string? value) =>
+        string.IsNullOrWhiteSpace(selector) || string.Equals(selector.Trim(), value, StringComparison.OrdinalIgnoreCase);
+
+    public bool AppliesTo(BackupInventory db, string type) =>
+        Matches(DatabaseName, db.DatabaseName) && Matches(SqlInstance, db.SqlInstance) &&
+        Matches(BackupType, type) && Matches(Environment, db.Environment) &&
+        Matches(ClusterType, db.ClusterType) && Matches(Edition, db.Edition);
+
+    // Database exceptions take precedence over instance rules, then narrower classifications win.
+    public int Priority =>
+        (string.IsNullOrWhiteSpace(DatabaseName) ? 0 : 16) +
+        (string.IsNullOrWhiteSpace(SqlInstance) ? 0 : 8) +
+        (string.IsNullOrWhiteSpace(BackupType) ? 0 : 4) +
+        (string.IsNullOrWhiteSpace(Environment) ? 0 : 1) +
+        (string.IsNullOrWhiteSpace(ClusterType) ? 0 : 1) +
+        (string.IsNullOrWhiteSpace(Edition) ? 0 : 1);
+}
+
+internal static class BackupEvaluation
+{
+    internal static readonly string[] Types = ["LOG", "DIFF", "FULL"];
+
+    public static IReadOnlyList<BackupServer> Evaluate(IEnumerable<BackupInventory> inventory,
+        IEnumerable<BackupTotals> totals, IEnumerable<BackupRule> rules, DateTimeOffset now)
+    {
+        static (string, string) Key(string instance, string name) =>
+            (instance.ToUpperInvariant(), name.ToUpperInvariant());
+
+        var orderedRules = rules.OrderByDescending(rule => rule.Priority)
+            .ThenBy(rule => rule.MaxAgeHours).ThenBy(rule => rule.Description, StringComparer.Ordinal).ToArray();
+        var reports = totals.ToLookup(row => Key(row.SqlInstance, row.DatabaseName));
+        var known = inventory.ToArray();
+        var instances = known.DistinctBy(db => db.SqlInstance, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(db => db.SqlInstance, StringComparer.OrdinalIgnoreCase);
+        // A newly reported database can precede its inventory scan. Rules still apply to its instance.
+        var reported = reports.Select(group => group.First()).Select(row =>
+            instances.TryGetValue(row.SqlInstance, out var instance)
+                ? instance with { DatabaseName = row.DatabaseName }
+                : new BackupInventory(row.SqlInstance, row.DatabaseName, null, null, null));
+        var databases = known.Concat(reported)
+            .DistinctBy(db => Key(db.SqlInstance, db.DatabaseName))
+            .OrderBy(db => db.SqlInstance, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(db => db.DatabaseName, StringComparer.OrdinalIgnoreCase);
+
+        return databases.GroupBy(db => db.SqlInstance.Split('\\', 2)[0], StringComparer.OrdinalIgnoreCase)
+            .Select(server =>
+            {
+                var entries = new List<BackupDatabase>();
+                DateTimeOffset? collected = null;
+                foreach (var db in server)
+                {
+                    var rows = reports[Key(db.SqlInstance, db.DatabaseName)];
+                    var latest = rows.Max(row => row.CollectedAtUtc);
+                    if (collected is null || latest > collected) collected = latest;
+                    var summaries = Types.Select(type =>
+                    {
+                        var row = rows.FirstOrDefault(item => item.BackupType == type);
+                        var rule = orderedRules.FirstOrDefault(item => item.AppliesTo(db, type));
+                        var last = row?.LastSuccessUtc;
+                        var violation = rule?.MaxAgeHours is int hours &&
+                            (!last.HasValue || (now - last.Value).TotalHours > hours);
+                        return new BackupTypeSummary(type, row?.Successful ?? 0, row?.Unsuccessful ?? 0,
+                            last, rule?.MaxAgeHours, rule?.Description, rule is { MaxAgeHours: null }, violation);
+                    }).ToArray();
+                    entries.Add(new BackupDatabase(db.SqlInstance, db.DatabaseName, db.Environment, summaries));
+                }
+                var all = entries.SelectMany(db => db.Types).ToArray();
+                return new BackupServer(server.Key, all.Sum(row => row.Successful), all.Sum(row => row.Unsuccessful),
+                    all.Count(row => row.IsViolation), collected, entries);
+            }).ToArray();
+    }
+}

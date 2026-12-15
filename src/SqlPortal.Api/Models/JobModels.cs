@@ -8,7 +8,9 @@ public sealed record JobRun(
     DateTime? EndedAt,
     string? Duration,
     string Status,
-    string? Message);
+    string? Message,
+    int? TotalRuns = null,
+    int? SuccessfulRuns = null);
 
 public sealed record JobServerSummary(
     string ServerName,

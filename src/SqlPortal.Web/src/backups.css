@@ -1,0 +1,21 @@
+.backup-dialog > .server-detail-modal__header { flex-shrink: 0; overflow-wrap: anywhere; }
+.backup-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink); cursor: pointer; }
+.backup-check input { accent-color: var(--teal); }
+.backup-types { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.backup-type { display: grid; align-content: start; gap: 6px; padding: 10px 12px; border-radius: 7px; color: #536075; background: #f5f7fa; font-size: 11px; overflow-wrap: anywhere; }
+.backup-type > div { display: flex; align-items: center; justify-content: space-between; min-height: 23px; gap: 5px; flex-wrap: wrap; }
+.backup-type strong { color: #34445a; font-size: 12px; }
+.backup-type--violation { background: #fff3f4; }
+.backup-type--violation b { color: #a53446; }
+.backup-switch { display: flex; gap: 4px; background: #edf1f4; border-radius: 8px; padding: 4px; margin-bottom: 12px; }
+.backup-switch button { background: transparent; border: 0; border-radius: 6px; flex: 1; padding: 8px; font-size: 12px; font-weight: 650; color: #536075; }
+.backup-switch button[aria-pressed=true] { background: white; color: #197c64; box-shadow: 0 1px 3px #1623341a; }
+.backup-entry { color: #536075; font-size: 11px; overflow-wrap: anywhere; }
+.backup-entry > header { flex-wrap: wrap; gap: 6px; align-items: center; }
+.backup-entry > p, .backup-entry details p { margin: 6px 0; line-height: 1.5; }
+.backup-entry details { margin-top: 9px; }
+.backup-entry summary { cursor: pointer; color: #197c64; font-weight: 650; }
+@media (max-width: 760px) {
+  .backup-types { grid-template-columns: minmax(0, 1fr); gap: 6px; }
+  .backup-type { gap: 4px; padding: 8px 10px; }
+}

@@ -6,9 +6,10 @@ import { DatabaseInventoryPage } from './DatabaseInventoryPage';
 import { ServerInventoryPage } from './ServerInventoryPage';
 import { RestoreTestsPage } from './RestoreTestsPage';
 import { JobsPage } from './JobsPage';
+import { BackupsPage } from './BackupsPage';
 import { Icon } from './ui';
 
-const views = ['dashboard', 'analytics', 'servers', 'databases', 'configuration', 'restore-tests', 'jobs'] as const;
+const views = ['dashboard', 'analytics', 'servers', 'databases', 'configuration', 'backups', 'restore-tests', 'jobs'] as const;
 type View = typeof views[number];
 
 export function App() {
@@ -48,6 +49,7 @@ export function App() {
           <NavButton active={view === 'servers'} icon="server" label="SQL Server" onClick={() => navigate('servers')} />
           <NavButton active={view === 'databases'} icon="database" label="Datenbanken" onClick={() => navigate('databases')} />
           <NavButton active={view === 'configuration'} icon="settings" label="Konfiguration" onClick={() => navigate('configuration')} />
+          <NavButton active={view === 'backups'} icon="storage" label="Backups" onClick={() => navigate('backups')} />
           <NavButton active={view === 'restore-tests'} icon="backup" label="Restoretests" onClick={() => navigate('restore-tests')} />
           <NavButton active={view === 'jobs'} icon="activity" label="Jobs" onClick={() => navigate('jobs')} />
         </nav>
@@ -70,6 +72,7 @@ export function App() {
           {view === 'servers' && <ServerInventoryPage />}
           {view === 'databases' && <DatabaseInventoryPage />}
           {view === 'configuration' && <ConfigurationServerPage />}
+          {view === 'backups' && <BackupsPage />}
           {view === 'restore-tests' && <RestoreTestsPage />}
           {view === 'jobs' && <JobsPage key={hash} initialFilters={new URLSearchParams(query)} />}
         </main>
@@ -79,7 +82,7 @@ export function App() {
   );
 }
 
-function NavButton({ active, icon, label, onClick }: { active: boolean; icon: 'dashboard' | 'chart' | 'server' | 'database' | 'settings' | 'backup' | 'activity'; label: string; onClick: () => void }) {
+function NavButton({ active, icon, label, onClick }: { active: boolean; icon: 'dashboard' | 'chart' | 'server' | 'database' | 'settings' | 'backup' | 'storage' | 'activity'; label: string; onClick: () => void }) {
   return <button className={`nav-item${active ? ' nav-item--active' : ''}`} onClick={onClick}><Icon name={icon} /><span>{label}</span></button>;
 }
 

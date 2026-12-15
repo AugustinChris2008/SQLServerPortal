@@ -129,8 +129,12 @@ public sealed class DemoJobRepository(TimeProvider timeProvider) : IJobRepositor
             : runs;
 
     private static IEnumerable<JobRun> LatestRuns(IEnumerable<JobRun> runs) =>
-        runs.OrderByDescending(run => run.StartedAt)
-            .DistinctBy(run => (run.ServerName, run.SqlInstance, run.JobName));
+        runs.GroupBy(run => (run.ServerName, run.SqlInstance, run.JobName))
+            .Select(group => group.OrderByDescending(run => run.StartedAt).First() with
+            {
+                TotalRuns = group.Count(),
+                SuccessfulRuns = group.Count(IsSuccessful)
+            });
 
     private static bool IsSuccessful(JobRun run) => run.Status == "Succeeded";
 }

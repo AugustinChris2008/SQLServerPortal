@@ -13,12 +13,14 @@ public static class PortalDataRegistration
             services.AddScoped<IPortalRepository, ZolPortalRepository>();
             services.AddScoped<IRestoreTestRepository, RestoreTestRepository>();
             services.AddScoped<IJobRepository, JobRepository>();
+            services.AddScoped<IBackupRepository, BackupRepository>();
         }
         else if (string.Equals(mode, "Demo", StringComparison.OrdinalIgnoreCase))
         {
             services.AddSingleton<IPortalRepository, DemoPortalRepository>();
             services.AddSingleton<IRestoreTestRepository, DemoRestoreTestRepository>();
             services.AddSingleton<IJobRepository, DemoJobRepository>();
+            services.AddSingleton<IBackupRepository, DemoBackupRepository>();
         }
         else
         {

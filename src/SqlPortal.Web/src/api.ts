@@ -1,3 +1,4 @@
+import type { BackupRun, BackupServer, BackupType } from './backupTypes';
 import type {
   AnalyticsOverview,
   ConfigurationCheck,
@@ -19,7 +20,7 @@ import type {
   ServerFilterOptions,
 } from './types';
 
-function toQueryString(query: ListQuery | JobRunQuery | { historyDays: number; includeInactive?: boolean }): string {
+function toQueryString(query: ListQuery | JobRunQuery | Record<string, string | number | boolean | undefined>): string {
   const search = new URLSearchParams();
   Object.entries(query).forEach(([key, value]) => {
     if (value !== undefined && value !== '') {
@@ -44,6 +45,10 @@ async function getJson<T>(path: string, signal?: AbortSignal): Promise<T> {
 }
 
 export const portalApi = {
+  backupServers: (historyDays: number | undefined, signal: AbortSignal) =>
+    getJson<BackupServer[]>(`/api/v1/backups/servers${toQueryString({ historyDays })}`, signal),
+  backupHistory: (sqlInstance: string, databaseName: string, backupType: BackupType | '', page: number, signal: AbortSignal) =>
+    getJson<PagedResult<BackupRun>>(`/api/v1/backups/history${toQueryString({ sqlInstance, databaseName, backupType, page })}`, signal),
   jobServers: (historyDays: number, includeInactive: boolean, signal?: AbortSignal) =>
     getJson<JobServerSummary[]>(`/api/v1/jobs/servers${toQueryString({ historyDays, includeInactive: includeInactive || undefined })}`, signal),
   jobRuns: (query: JobRunQuery, signal?: AbortSignal) =>

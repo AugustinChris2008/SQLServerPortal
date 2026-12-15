@@ -3,56 +3,51 @@ import { portalApi } from './api';
 import { formatDateTime, formatJobStatus, formatNumber } from './format';
 import { useJobData, useModalDialog } from './hooks';
 import { JobHistoryDialog } from './JobHistoryDialog';
-import type { JobIdentity, JobMonitoringResult, JobRun, JobServerSummary } from './types';
+import type { JobIdentity, JobMonitoringResult, JobRun } from './types';
 import { ErrorState, Icon, LoadingState, Pagination, SearchInput, StatusPill } from './ui';
 
 const jobsPageSize = 20;
 
 interface JobRow {
-  job: JobIdentity;
-  latestRun?: JobRun;
+  job: JobRun;
   rules: JobMonitoringResult[];
 }
 
-export function JobServerDialog({ server, historyDays, initialStatus, onClose }: {
-  server: JobServerSummary;
-  historyDays: number;
-  initialStatus: string;
+export function JobServerDialog({ serverName, onClose }: {
+  serverName: string;
   onClose: () => void;
 }) {
   const dialog = useModalDialog();
   const body = useRef<HTMLDivElement>(null);
   const [selectedJob, setSelectedJob] = useState<JobIdentity | null>(null);
   const [search, setSearch] = useState('');
-  const [status, setStatus] = useState(initialStatus);
+  const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
-  const { serverName, successfulJobs, totalJobs } = server;
 
-  const fetchLatest = useCallback((signal: AbortSignal) => loadLatestRuns(serverName, historyDays, signal), [serverName, historyDays]);
+  const fetchLatest = useCallback((signal: AbortSignal) => loadLatestRuns(serverName, signal), [serverName]);
   const fetchMonitoring = useCallback((signal: AbortSignal) => portalApi.jobMonitoring(serverName, signal), [serverName]);
   const latest = useJobData(fetchLatest, revision);
   const monitoring = useJobData(fetchMonitoring, revision);
+  const totalJobs = latest.data?.length ?? 0;
+  const successfulJobs = latest.data?.filter((run) => run.status === 'Succeeded').length ?? 0;
 
   const jobs = useMemo(() => {
     const grouped = new Map<string, JobRow>();
     for (const run of latest.data ?? []) {
-      grouped.set(jobKey(run), { job: run, latestRun: run, rules: [] });
+      grouped.set(jobKey(run), { job: run, rules: [] });
     }
     for (const rule of monitoring.data ?? []) {
-      const key = jobKey(rule);
-      const row = grouped.get(key);
-      if (row) row.rules.push(rule);
-      else grouped.set(key, { job: rule, rules: [rule] });
+      grouped.get(jobKey(rule))?.rules.push(rule);
     }
-    return [...grouped.values()].filter((row) => row.latestRun || row.rules.some(hasViolation));
+    return [...grouped.values()];
   }, [latest.data, monitoring.data]);
 
   const normalized = search.trim().toLocaleLowerCase();
-  const filtered = jobs.filter(({ job, latestRun, rules }) => {
+  const filtered = jobs.filter(({ job, rules }) => {
     if (!job.jobName.toLocaleLowerCase().includes(normalized) && !job.sqlInstance.toLocaleLowerCase().includes(normalized)) return false;
-    if (status === 'successful') return latestRun?.status === 'Succeeded';
-    if (status === 'not-successful') return latestRun && latestRun.status !== 'Succeeded';
+    if (status === 'successful') return job.status === 'Succeeded';
+    if (status === 'not-successful') return job.status !== 'Succeeded';
     if (status === 'rules') return rules.some(hasViolation);
     if (status === 'missing') return rules.some((rule) => rule.isMissingRun);
     return true;
@@ -80,9 +75,9 @@ export function JobServerDialog({ server, historyDays, initialStatus, onClose }:
           <div>
             <span className="eyebrow">SQL Server Agent</span>
             <h2 id="job-server-title">{serverName}</h2>
-            <p>{totalJobs > 0
-              ? `${formatNumber(successfulJobs)} von ${formatNumber(totalJobs)} ${totalJobs === 1 ? 'Job' : 'Jobs'} erfolgreich beim letzten Lauf im Zeitraum`
-              : 'Keine Läufe im gewählten Zeitraum'}</p>
+            {!latest.loading && !latest.failed && <p>{totalJobs > 0
+              ? `Letzter Lauf erfolgreich bei ${formatNumber(successfulJobs)} von ${formatNumber(totalJobs)} ${totalJobs === 1 ? 'Job' : 'Jobs'}`
+              : 'Keine Läufe erfasst'}</p>}
           </div>
           <button className="icon-button" aria-label="Detailfenster schließen" onClick={onClose}><Icon name="close" size={19} /></button>
         </header>
@@ -124,14 +119,14 @@ export function JobServerDialog({ server, historyDays, initialStatus, onClose }:
             ) : <div className="jobs-empty" role="status">Keine passenden Jobs gefunden.</div>}
         </div>
       </dialog>
-      {selectedJob && <JobHistoryDialog job={selectedJob} historyDays={historyDays} onClose={() => setSelectedJob(null)} />}
+      {selectedJob && <JobHistoryDialog job={selectedJob} onClose={() => setSelectedJob(null)} />}
     </>
   );
 }
 
-async function loadLatestRuns(server: string, historyDays: number, signal: AbortSignal): Promise<JobRun[]> {
+async function loadLatestRuns(server: string, signal: AbortSignal): Promise<JobRun[]> {
   const pageSize = 100;
-  const query = { server, historyDays, pageSize, includeMessage: false };
+  const query = { server, pageSize, includeMessage: false };
   const firstPage = await portalApi.jobRuns({ ...query, page: 1 }, signal);
   const runs = firstPage.items;
   for (let page = 2; page <= firstPage.totalPages; page += 1) {
@@ -141,7 +136,7 @@ async function loadLatestRuns(server: string, historyDays: number, signal: Abort
   return runs;
 }
 
-function JobResult({ row: { job, latestRun, rules }, onOpen }: { row: JobRow; onOpen: () => void }) {
+function JobResult({ row: { job, rules }, onOpen }: { row: JobRow; onOpen: () => void }) {
   const hasFailedRule = rules.some(hasViolation);
 
   return (
@@ -154,12 +149,15 @@ function JobResult({ row: { job, latestRun, rules }, onOpen }: { row: JobRow; on
               <span>{job.jobName}</span><Icon name="chevron-right" size={16} />
             </button>
           </h3>
-          <p>{job.sqlInstance} · {latestRun
-            ? `Letzter Lauf ${latestRun.startedAt ? formatDateTime(latestRun.startedAt) : 'unbekannt'}${latestRun.duration ? ` · ${latestRun.duration}` : ''}`
-            : 'Kein Lauf im gewählten Historienzeitraum'}</p>
+          <p>{job.sqlInstance} · Letzter Lauf {job.startedAt ? formatDateTime(job.startedAt) : 'unbekannt'}{job.duration && ` · ${job.duration}`}</p>
+          {job.totalRuns != null && job.successfulRuns != null && (
+            <p className="jobs-run-counts">
+              Insgesamt {formatNumber(job.totalRuns)} {job.totalRuns === 1 ? 'Lauf' : 'Läufe'} · {formatNumber(job.successfulRuns)} erfolgreich · {formatNumber(job.totalRuns - job.successfulRuns)} nicht erfolgreich
+            </p>
+          )}
         </div>
         <div className="jobs-result-statuses">
-          {latestRun && <StatusPill status={formatJobStatus(latestRun.status)} />}
+          <StatusPill status={formatJobStatus(job.status)} />
           {rules.length > 0 && <StatusPill status={hasFailedRule ? 'Regelabweichung' : 'Monitoring OK'} tone={hasFailedRule ? 'danger' : 'success'} />}
           {rules.some((rule) => rule.isMissingRun) && <StatusPill status="Kein erwarteter Lauf" tone="warning" />}
         </div>

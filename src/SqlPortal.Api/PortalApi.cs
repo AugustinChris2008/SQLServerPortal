@@ -58,6 +58,14 @@ public static class PortalApi
             .WithName("GetRestoreTestHistory")
             .WithSummary("Returns the complete restore-test history for one inventory database.");
 
+        var backups = api.MapGroup("/backups");
+        backups.MapGet("/servers", GetBackupServers)
+            .WithName("GetBackupServers")
+            .WithSummary("Returns backup counts and current rule evaluations by server, database and type.");
+        backups.MapGet("/history", GetBackupHistory)
+            .WithName("GetBackupHistory")
+            .WithSummary("Returns paged backup history for one database on an exact SQL instance.");
+
         var jobs = api.MapGroup("/jobs");
         jobs.MapGet("/servers", GetJobServers)
             .WithName("GetJobServers")
@@ -76,6 +84,29 @@ public static class PortalApi
             .WithSummary("Returns failed rule evaluations based on each rule's monitoring window.");
 
         return app;
+    }
+
+    private static async Task<IResult> GetBackupServers(
+        int? historyDays, IBackupRepository repository, CancellationToken cancellationToken) =>
+        historyDays is < 1 or > 90
+            ? Results.BadRequest("historyDays must be between 1 and 90.")
+            : Results.Ok(await repository.GetServersAsync(historyDays, cancellationToken));
+
+    private static async Task<IResult> GetBackupHistory(
+        string sqlInstance, string databaseName, string? backupType, int? page,
+        IBackupRepository repository, CancellationToken cancellationToken)
+    {
+        var type = backupType?.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(sqlInstance) || sqlInstance.Length > 256 ||
+            string.IsNullOrWhiteSpace(databaseName) || databaseName.Length > 128 ||
+            (type is not null && !BackupEvaluation.Types.Contains(type)) ||
+            page is < 1 or > int.MaxValue / BackupHistoryQuery.PageSize)
+        {
+            return Results.BadRequest("Invalid SQL instance, database name, backup type or page.");
+        }
+
+        var query = new BackupHistoryQuery(sqlInstance.Trim(), databaseName.Trim(), type, page ?? 1);
+        return Results.Ok(await repository.GetHistoryAsync(query, cancellationToken));
     }
 
     private static async Task<IResult> GetJobServers(

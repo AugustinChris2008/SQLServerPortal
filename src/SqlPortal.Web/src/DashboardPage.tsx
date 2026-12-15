@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState, type CSSProperties } from 'react';
 import { portalApi } from './api';
 import { DashboardJobRuns } from './JobsPage';
-import { formatDate, formatDateTime, formatNumber, formatRemainingSupport, relativeTime } from './format';
+import { formatDate, formatDateTime, formatNumber, relativeTime } from './format';
 import type { PortalOverview, SupportLifecycleSummary } from './types';
-import { EnvironmentTag, ErrorState, Icon, LoadingState, PageTitle } from './ui';
+import { EnvironmentTag, ErrorState, Icon, LoadingState, MetricCard, PageTitle, StatusPill } from './ui';
 
 export function DashboardPage({ onNavigate }: { onNavigate: (view: 'servers' | 'databases' | 'configuration' | 'jobs', queryString?: string) => void }) {
   const [overview, setOverview] = useState<PortalOverview | null>(null);
@@ -125,59 +125,21 @@ export function DashboardPage({ onNavigate }: { onNavigate: (view: 'servers' | '
 }
 
 function SupportLifecyclePanel({ lifecycle }: { lifecycle: SupportLifecycleSummary }) {
-  const tone = lifecycle.unsupportedServers > 0
-    ? 'danger'
-    : lifecycle.extendedSupportServers > 0 || lifecycle.unknownServers > 0
-      ? 'warning'
-      : 'success';
-  const headline = lifecycle.unsupportedServers > 0
-    ? `${formatNumber(lifecycle.unsupportedServers)} SQL-Server-Instanzen ohne Herstellersupport`
-    : lifecycle.extendedSupportServers > 0
-      ? `${formatNumber(lifecycle.extendedSupportServers)} SQL-Server-Instanzen nur noch im Extended Support`
-      : lifecycle.unknownServers > 0
-        ? `Supportstatus für ${formatNumber(lifecycle.unknownServers)} SQL-Server-Instanzen unbekannt`
-        : 'Alle erfassten SQL-Server-Versionen sind im Mainstream Support';
-
   return (
-    <section className={`support-lifecycle support-lifecycle--${tone}`} aria-label="SQL Server Supportstatus">
-      <header className="support-lifecycle__headline">
-        <span><Icon name={tone === 'success' ? 'check' : 'alert'} size={21} /></span>
-        <div>
-          <small>Microsoft Support Lifecycle</small>
-          <strong>{headline}</strong>
-          <p>Bewertung aus SQLServerSupportLifecycle; maßgeblich ist das Ende des Extended Supports.</p>
-        </div>
-      </header>
-      <div className="support-lifecycle__versions">
-        {lifecycle.versions.map((item) => (
-          <article key={item.version} className={`support-version support-version--${supportStatusTone(item.status)}`}>
-            <div className="support-version__header">
-              <div>
-                <strong>{item.version}</strong>
-                <span>{formatNumber(item.serverCount)} {item.serverCount === 1 ? 'Instanz' : 'Instanzen'}</span>
-              </div>
-              <span className="support-version__status">{item.status}</span>
+    <section className="panel support-lifecycle" aria-labelledby="support-title">
+      <h2 id="support-title">Microsoft Support Lifecycle</h2>
+      <ul className="support-lifecycle__versions">
+        {lifecycle.versions.map(({ version, endOfExtendedSupport, status }) => (
+          <li key={version}>
+            <div>
+              <strong>{version}</strong>
+              <span>Extended bis {endOfExtendedSupport ? formatDate(endOfExtendedSupport) : '–'}</span>
             </div>
-            <div className="support-version__remaining">
-              <span>Herstellersupport insgesamt</span>
-              <strong>{formatRemainingSupport(item.endOfExtendedSupport)}</strong>
-            </div>
-            <div className="support-version__phases">
-              <div>
-                <span>Mainstream</span>
-                <strong>{formatRemainingSupport(item.endOfMainstreamSupport)}</strong>
-                <small>bis {formatDate(item.endOfMainstreamSupport)}</small>
-              </div>
-              <div>
-                <span>Extended</span>
-                <strong>{formatRemainingSupport(item.endOfExtendedSupport)}</strong>
-                <small>bis {formatDate(item.endOfExtendedSupport)}</small>
-              </div>
-            </div>
-          </article>
+            <StatusPill status={status} tone={supportStatusTone(status)} />
+          </li>
         ))}
-        {lifecycle.versions.length === 0 && <p className="support-lifecycle__empty">Keine aktiven SQL-Server-Versionen gefunden.</p>}
-      </div>
+      </ul>
+      {lifecycle.versions.length === 0 && <p>Keine aktiven SQL-Server-Versionen gefunden.</p>}
     </section>
   );
 }
@@ -185,13 +147,8 @@ function SupportLifecyclePanel({ lifecycle }: { lifecycle: SupportLifecycleSumma
 function supportStatusTone(status: string): 'success' | 'warning' | 'danger' | 'neutral' {
   if (status === 'Nicht unterstützt') return 'danger';
   if (status === 'Extended Support') return 'warning';
-  if (status === 'Mainstream Support') return 'success';
+  if (status === 'Mainstream Support' || status === 'Unterstützt') return 'success';
   return 'neutral';
-}
-
-function MetricCard({ label, value, detail, icon, tone, onClick }: { label: string; value: string; detail: string; icon: 'server' | 'database' | 'storage' | 'alert' | 'settings'; tone: string; onClick?: () => void }) {
-  const content = <><span className={`metric-card__icon metric-card__icon--${tone}`}><Icon name={icon} size={22} /></span><div><span>{label}</span><strong>{value}</strong><small>{detail}</small></div></>;
-  return onClick ? <button className="metric-card metric-card--button" onClick={onClick}>{content}</button> : <article className="metric-card">{content}</article>;
 }
 
 function PanelHeader({ title, subtitle, action }: { title: string; subtitle: string; action?: React.ReactNode }) {

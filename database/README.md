@@ -22,6 +22,16 @@ Für automatische Restoretests verwendet die Anwendung eine zweite Read-only-Ver
 
 Die Readiness-Prüfung prüft Verbindung, Existenz und Leseberechtigung für die Inventar-View, die vier Inventar- und Konfigurationstabellen sowie die Restoretest-Tabelle.
 
+## Backups
+
+Der Portal-Login benötigt zusätzlich `SELECT` auf `SQLPortal.dbo.BackupReport` und `SQLPortal.dbo.BackupRules`. Das Portal liest beide Tabellen über die vorhandene Portalverbindung. Es verändert keine Sicherungen oder Regeln.
+
+- Die Übersicht kombiniert die jüngsten Inventareinträge je Instanz und Datenbank mit den gemeldeten Sicherungen. Auch Datenbanken ohne Sicherung und Sicherungen ohne Inventareintrag bleiben sichtbar. Die Serverzeile fasst alle Instanzen eines Hosts zusammen. Die Standardinstanz wird als Hostname geführt.
+- Berücksichtigt werden LOG, DIFF und FULL einschließlich Copy-only. Bei wiederholten Erfassungen mit gleicher Instanz, Datenbank, Typ, Quelle, Quell-ID und Startzeit zählt nur die jüngste Meldung. Ohne Quelle oder Quell-ID zählt jede Zeile einzeln.
+- `SUCCESS` zählt als erfolgreich, jeder andere befüllte Status als nicht erfolgreich. Unbekannte Status erscheinen nur in der Historie. Maßgeblich ist die Endzeit, ersatzweise die Startzeit. Der Zeitraum beschränkt nur die Zähler. Die API kennzeichnet UTC ausdrücklich, das Portal zeigt Start, Ende und Erfassung in `Europe/Berlin` an.
+- Leere oder fehlende Auswahlfelder einer Regel gelten für alle Werte. Die Datenbank hat Vorrang vor der Instanz, dann folgen der Sicherungstyp und die Zahl der Einschränkungen auf Umgebung, Clustertyp und Edition. Bei gleicher Priorität gilt zuerst die Ausnahme, sonst die kürzere Frist. Umgebung und Clustertyp stammen aus der neuesten Instanzklassifikation in `ComplianceResults`, ersatzweise aus der Inventarbeschreibung. Die Edition stammt aus `sqlserverskuname`.
+- `MaxAgeHours = NULL` nimmt den Typ von der Prüfung aus. Ohne passende Regel erfolgt keine Prüfung. Bei aktiver Regel zählt je Instanz, Datenbank und Typ eine Abweichung, wenn der letzte erfolgreiche Abschluss fehlt oder sein Alter in UTC die Frist überschreitet. Beispielhaft gilt für PROD eine FULL-Frist von 192 Stunden vor der allgemeinen Frist von 336 Stunden.
+
 ## SQL-Agent-Jobs
 
 Der Tab „Jobs“ verwendet die vorhandene Verbindung zur Datenbank `SQLPortal`. Der Portal-Login benötigt `SELECT` auf `[dbo].[JobRunHistory]`, `[dbo].[JobMonitoringRules]` und `[dbo].[v_SQLPortalDataOverview]`.
@@ -184,6 +194,8 @@ GRANT SELECT ON OBJECT::[dbo].[ComplianceCurrentValues] TO [SqlPortal];
 GRANT SELECT ON OBJECT::[dbo].[SQLServerSupportLifecycle] TO [SqlPortal];
 GRANT SELECT ON OBJECT::[dbo].[JobRunHistory] TO [SqlPortal];
 GRANT SELECT ON OBJECT::[dbo].[JobMonitoringRules] TO [SqlPortal];
+GRANT SELECT ON OBJECT::[dbo].[BackupReport] TO [SqlPortal];
+GRANT SELECT ON OBJECT::[dbo].[BackupRules] TO [SqlPortal];
 
 DENY INSERT, UPDATE, DELETE ON OBJECT::[dbo].[ComplianceRules] TO [SqlPortal];
 DENY INSERT, UPDATE, DELETE ON OBJECT::[dbo].[ComplianceResults] TO [SqlPortal];

@@ -4,7 +4,7 @@ import { formatDateTime, formatJobStatus, formatNumber } from './format';
 import { useJobData } from './hooks';
 import { JobServerDialog } from './JobServerDialog';
 import type { JobRun, JobServerSummary } from './types';
-import { EnvironmentTag, ErrorState, Icon, LoadingState, PageTitle, Pagination, SearchInput, StatusPill } from './ui';
+import { EnvironmentTag, ErrorState, Icon, LoadingState, MetricCard, PageTitle, Pagination, SearchInput, StatusPill } from './ui';
 
 const serverPageSize = 15;
 const unknownEnvironment = 'Nicht klassifiziert';
@@ -23,40 +23,56 @@ export function JobsPage({ initialFilters }: { initialFilters: URLSearchParams }
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [historyDays, setHistoryDays] = useState(7);
-  const [selectedServer, setSelectedServer] = useState<JobServerSummary | null>(null);
-  const showRuleViolations = evaluation === 'rules';
+  const [selectedServer, setSelectedServer] = useState<string | null>(null);
+  const rulesRequired = evaluation === 'rules' || evaluation === 'missing';
   const fetchServers = useCallback(
-    (signal: AbortSignal) => portalApi.jobServers(historyDays, showRuleViolations, signal),
-    [historyDays, showRuleViolations],
+    (signal: AbortSignal) => portalApi.jobServers(historyDays, true, signal),
+    [historyDays],
   );
   const servers = useJobData(fetchServers, revision);
-  const violations = useJobData(showRuleViolations ? fetchAllViolations : null, revision);
+  const violations = useJobData(fetchAllViolations, revision);
   const refresh = () => setRevision((value) => value + 1);
 
   const allServers = servers.data ?? [];
-  const ruleServers = new Set(violations.data?.map((rule) => rule.serverName));
+  const violationCounts = new Map<string, number>();
+  const missingRuns = new Set<string>();
+  if (!violations.failed && !violations.loading) {
+    for (const { serverName, isMissingRun } of violations.data ?? []) {
+      violationCounts.set(serverName, (violationCounts.get(serverName) ?? 0) + 1);
+      if (isMissingRun) missingRuns.add(serverName);
+    }
+  }
   const normalizedSearch = search.trim().toLocaleLowerCase();
   const candidateServers = allServers.filter((server) =>
-    server.totalJobs > 0 || (showRuleViolations && ruleServers.has(server.serverName)));
+    server.totalJobs > 0 || violationCounts.has(server.serverName));
   const environments = [...new Set([environment, ...candidateServers.map((server) => server.environment ?? unknownEnvironment)])]
     .filter(Boolean).sort();
   const serverTypes = [...new Set([serverType, ...candidateServers.map((server) => server.serverType ?? unknownServerType)])]
     .filter(Boolean).sort();
-  const filtered = candidateServers.filter((server) => {
-    if (!server.serverName.toLocaleLowerCase().includes(normalizedSearch)) return false;
-    if (environment && (server.environment ?? unknownEnvironment) !== environment) return false;
-    if (serverType && (server.serverType ?? unknownServerType) !== serverType) return false;
-    if (showRuleViolations) return ruleServers.has(server.serverName);
-    if (evaluation === 'history') return server.hasUnsuccessfulHistory;
-    if (evaluation === 'not-successful') return server.successfulJobs < server.totalJobs;
-    if (evaluation === 'successful') return server.successfulJobs === server.totalJobs;
-    return true;
-  }).sort((left, right) => left.serverName.localeCompare(right.serverName));
+  const scopedServers = candidateServers.filter((server) =>
+    server.serverName.toLocaleLowerCase().includes(normalizedSearch)
+    && (!environment || (server.environment ?? unknownEnvironment) === environment)
+    && (!serverType || (server.serverType ?? unknownServerType) === serverType));
+  const metrics = [
+    { status: 'not-successful', label: 'Nicht alle Jobs erfolgreich', icon: 'alert', tone: 'red',
+      matches: (server: JobServerSummary) => server.successfulJobs < server.totalJobs },
+    { status: 'successful', label: 'Alle Jobs erfolgreich', icon: 'check', tone: 'green',
+      matches: (server: JobServerSummary) => server.totalJobs > 0 && server.successfulJobs === server.totalJobs },
+    { status: 'rules', label: 'Regelabweichungen', icon: 'settings', tone: 'amber',
+      matches: (server: JobServerSummary) => violationCounts.has(server.serverName) },
+    { status: 'missing', label: 'Ausgebliebene Läufe', icon: 'clock', tone: 'red',
+      matches: (server: JobServerSummary) => missingRuns.has(server.serverName) },
+  ] as const;
+  const selectedMetric = metrics.find((metric) => metric.status === evaluation);
+  const filtered = scopedServers.filter((server) => evaluation === 'history'
+    ? server.hasUnsuccessfulHistory
+    : !selectedMetric || selectedMetric.matches(server)
+  ).sort((left, right) => left.serverName.localeCompare(right.serverName));
   const totalPages = Math.max(1, Math.ceil(filtered.length / serverPageSize));
   const currentPage = Math.min(page, totalPages);
   const serverOffset = (currentPage - 1) * serverPageSize;
-  const loading = servers.loading || (showRuleViolations && violations.loading);
-  const failed = servers.failed || (showRuleViolations && violations.failed);
+  const loading = servers.loading || (rulesRequired && violations.loading);
+  const failed = servers.failed || (rulesRequired && violations.failed);
 
   return (
     <>
@@ -66,9 +82,23 @@ export function JobsPage({ initialFilters }: { initialFilters: URLSearchParams }
         description="Jobs und Regelabweichungen pro Server."
         action={<button className="button button--secondary" onClick={refresh} disabled={loading}><Icon name="refresh" size={17} />Aktualisieren</button>}
       />
+      <section className="metric-grid jobs-metrics" aria-label="Jobstatus nach Servern">
+        {metrics.map(({ status, label, icon, tone, matches }) => {
+          const usesRules = status === 'rules' || status === 'missing';
+          const unavailable = servers.loading || servers.failed || (usesRules && (violations.loading || violations.failed));
+          const count = scopedServers.filter(matches).length;
+          return (
+            <MetricCard key={status} label={label} value={unavailable ? '–' : formatNumber(count)}
+              detail={usesRules ? 'Server im Prüfzeitfenster' : 'Server · letzter Lauf je Job'}
+              icon={icon} tone={unavailable ? 'blue' : count === 0 && status !== 'successful' ? 'green' : tone}
+              active={evaluation === status}
+              onClick={() => { setEvaluation(evaluation === status ? '' : status); setPage(1); }} />
+          );
+        })}
+      </section>
       <section className="panel jobs-panel" aria-labelledby="job-server-summaries">
         <header className="panel__header">
-          <div><h2 id="job-server-summaries">Jobstatus pro Server</h2><p>Die Quote basiert auf dem letzten abgeschlossenen Lauf je Job und SQL-Instanz im gewählten Zeitraum.</p></div>
+          <div><h2 id="job-server-summaries">Jobstatus pro Server</h2><p>Die Erfolgsquote basiert auf dem letzten abgeschlossenen Lauf je Job und SQL-Instanz im gewählten Zeitraum. Für Regeln gilt das jeweilige Prüfzeitfenster.</p></div>
           {!loading && !failed && <span className="summary-count jobs-count">{formatNumber(filtered.length)}{filtered.length !== candidateServers.length && ` von ${formatNumber(candidateServers.length)}`} Server</span>}
         </header>
         <div className="filter-bar jobs-filter-bar">
@@ -90,6 +120,7 @@ export function JobsPage({ initialFilters }: { initialFilters: URLSearchParams }
               <option value="successful">Alle letzten Läufe erfolgreich</option>
               <option value="not-successful">Letzter Lauf nicht erfolgreich</option>
               <option value="rules">Mit Regelabweichungen</option>
+              <option value="missing">Mit ausgebliebenen Läufen</option>
               <option value="history">Nicht erfolgreiche Läufe in der Historie</option>
             </select>
           </label>
@@ -108,13 +139,21 @@ export function JobsPage({ initialFilters }: { initialFilters: URLSearchParams }
             </select>
           </label>
         </div>
+        {!loading && !failed && violations.loading && <div className="jobs-empty" role="status">Regelabweichungen werden geladen …</div>}
+        {!loading && !failed && violations.failed && (
+          <div className="jobs-rule-error" role="alert">
+            <span>Regelabweichungen konnten nicht geladen werden.</span>
+            <button className="text-button" onClick={refresh}>Erneut versuchen</button>
+          </div>
+        )}
         {loading ? <LoadingState label="Jobstatus der Server wird geladen" /> :
           failed ? <ErrorState retry={refresh} /> :
           filtered.length > 0 ? (
             <>
               <div className="jobs-server-list">
                 {filtered.slice(serverOffset, serverOffset + serverPageSize).map((server) => (
-                  <JobServerRow key={server.serverName} server={server} onOpen={() => setSelectedServer(server)} />
+                  <JobServerRow key={server.serverName} server={server} violationCount={violationCounts.get(server.serverName) ?? 0}
+                    onOpen={() => setSelectedServer(server.serverName)} />
                 ))}
               </div>
               {totalPages > 1 && <Pagination page={currentPage} totalPages={totalPages} totalItems={filtered.length} onChange={setPage} />}
@@ -123,9 +162,7 @@ export function JobsPage({ initialFilters }: { initialFilters: URLSearchParams }
       </section>
       {selectedServer && (
         <JobServerDialog
-          server={selectedServer}
-          historyDays={historyDays}
-          initialStatus={showRuleViolations ? 'rules' : ''}
+          serverName={selectedServer}
           onClose={() => setSelectedServer(null)}
         />
       )}
@@ -137,7 +174,7 @@ function fetchAllViolations(signal: AbortSignal) {
   return portalApi.jobViolations(undefined, signal);
 }
 
-function JobServerRow({ server, onOpen }: { server: JobServerSummary; onOpen: () => void }) {
+function JobServerRow({ server, violationCount, onOpen }: { server: JobServerSummary; violationCount: number; onOpen: () => void }) {
   const { serverName, successfulJobs, totalJobs, environment, serverType, lastScanAtUtc } = server;
   const unsuccessfulJobs = totalJobs - successfulJobs;
   const percent = totalJobs > 0 ? successfulJobs * 100 / totalJobs : 0;
@@ -156,17 +193,22 @@ function JobServerRow({ server, onOpen }: { server: JobServerSummary; onOpen: ()
         </span>
       </div>
       {totalJobs > 0 ? (
-        <>
-          <div className="server-compliance-score">
-            <span><b>{formatNumber(percent, 1)} %</b> erfolgreich</span>
-            <progress className="jobs-success-bar" max={100} value={percent} aria-label={`Erfolgsquote für ${serverName}`} />
-          </div>
-          <div className="server-compliance-counts">
-            <span>{formatNumber(successfulJobs)} erfolgreich</span>
-            <span className={unsuccessfulJobs ? 'server-compliance-counts--danger' : ''}>{formatNumber(unsuccessfulJobs)} nicht erfolgreich · {formatNumber(100 - percent, 1)} %</span>
-          </div>
-        </>
+        <div className="server-compliance-score">
+          <span>Erfolgsquote <b>{formatNumber(percent, 1)} %</b></span>
+          <progress className="jobs-success-bar" max={100} value={percent} aria-label={`Erfolgsquote für ${serverName}`} />
+        </div>
       ) : <div className="server-compliance-counts">Keine Läufe im Zeitraum</div>}
+      <div className="server-compliance-counts">
+        {totalJobs > 0 && (
+          <>
+            <span>{formatNumber(successfulJobs)} erfolgreich</span>
+            <span className={unsuccessfulJobs ? 'server-compliance-counts--danger' : ''}>{formatNumber(unsuccessfulJobs)} nicht erfolgreich</span>
+          </>
+        )}
+        {violationCount > 0 && (
+          <StatusPill tone="danger" status={`${formatNumber(violationCount)} ${violationCount === 1 ? 'Regelabweichung' : 'Regelabweichungen'}`} />
+        )}
+      </div>
       <Icon name="chevron-right" size={17} />
     </button>
   );

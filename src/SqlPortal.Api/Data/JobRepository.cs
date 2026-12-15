@@ -19,6 +19,9 @@ public sealed class JobRepository(IConfiguration configuration) : IJobRepository
         , RankedOutcomes AS
         (
             SELECT outcomes.*,
+                TotalRuns = COUNT(*) OVER (PARTITION BY ServerName, SqlInstance, JobName),
+                SuccessfulRuns = COUNT(CASE WHEN Status = N'Succeeded' THEN 1 END)
+                    OVER (PARTITION BY ServerName, SqlInstance, JobName),
                 RunRank = ROW_NUMBER() OVER (
                     PARTITION BY ServerName, SqlInstance, JobName
                     ORDER BY StartedAt DESC, EndedAt DESC,
@@ -143,12 +146,15 @@ public sealed class JobRepository(IConfiguration configuration) : IJobRepository
         var outcomes = JobOutcomesCte + HistoryWindowCte;
         var ranking = query.History ? outcomes : outcomes + LatestOutcomesCte;
         var source = query.History ? "PeriodOutcomes" : "RankedOutcomes";
+        var counts = query.History
+            ? "TotalRuns = CAST(NULL AS int), SuccessfulRuns = CAST(NULL AS int)"
+            : "TotalRuns, SuccessfulRuns";
         var latestFilter = query.History ? "" : "RunRank = 1 AND ";
         var filtered = $"""
 
             , Filtered AS
             (
-                SELECT ServerName, SqlInstance, JobName, StartedAt, EndedAt, Duration, Status, Message
+                SELECT ServerName, SqlInstance, JobName, StartedAt, EndedAt, Duration, Status, Message, {counts}
                 FROM {source}
                 WHERE {latestFilter}(@Server IS NULL OR ServerName = UPPER(@Server))
                   AND (@SqlInstance IS NULL OR SqlInstance = UPPER(@SqlInstance))
@@ -165,7 +171,8 @@ public sealed class JobRepository(IConfiguration configuration) : IJobRepository
         var cte = ranking + filtered;
         var sql = DatabaseClock + cte + """
             SELECT ServerName, SqlInstance, JobName, StartedAt, EndedAt, Duration, Status,
-                Message = CASE WHEN @IncludeMessage = 1 THEN Filtered.Message END
+                Message = CASE WHEN @IncludeMessage = 1 THEN Filtered.Message END,
+                TotalRuns, SuccessfulRuns
             FROM Filtered
             ORDER BY StartedAt DESC, EndedAt DESC, ServerName, SqlInstance, JobName, Status, Duration, Filtered.Message
             OFFSET @Offset ROWS FETCH NEXT @PageSize ROWS ONLY;

@@ -92,6 +92,26 @@ export function Meter({ value, tone = 'default' }: { value: number | null; tone?
   );
 }
 
+export function MetricCard({ label, value, detail, icon, tone, onClick, active }: {
+  label: string;
+  value: string;
+  detail: string;
+  icon: IconName;
+  tone: 'blue' | 'violet' | 'amber' | 'red' | 'green';
+  onClick?: () => void;
+  active?: boolean;
+}) {
+  const content = (
+    <>
+      <span className={`metric-card__icon metric-card__icon--${tone}`}><Icon name={icon} size={22} /></span>
+      <div><span>{label}</span><strong>{value}</strong><small>{detail}</small></div>
+    </>
+  );
+  return onClick
+    ? <button type="button" className="metric-card metric-card--button" aria-pressed={active} onClick={onClick}>{content}</button>
+    : <article className="metric-card">{content}</article>;
+}
+
 export function PageTitle({ eyebrow, title, description, action }: { eyebrow: string; title: string; description: string; action?: ReactNode }) {
   return (
     <header className="page-title">

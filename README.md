@@ -6,6 +6,7 @@ Read-only-Webportal für den zentralen Überblick über zeitversetzt erfasste Mi
 
 - Dashboard mit Bestands-, RAM- und Datenalter-Kennzahlen
 - sofort sichtbarer Microsoft-Supportstatus je eingesetzter SQL-Server-Version
+- Backups mit Serverstatistik, Regelabweichungen je Datenbank und vollständiger LOG-, DIFF- und FULL-Historie in Berliner Zeit
 - wählbare Zeitraumquote automatischer Restore- und DBCC-Tests mit Restorehäufigkeit, Wiederholungsläufen, vollständiger Testhistorie, Fehlerkategorien und Detailansicht
 - SQL-Agent-Jobs mit filterbarer Serverliste, Erfolgsquoten, Historie mit Meldungen je Job und nicht erfolgreichen Läufen im Dashboard
 - filter- und sortierbare Serverübersicht mit installierter RAM-Kapazität
@@ -88,6 +89,8 @@ docker compose up --detach --build
 | `GET /api/v1/jobs/servers` | Anzahl und Erfolgsquote der Jobs je Server |
 | `GET /api/v1/jobs/runs` | letzte Jobläufe oder vollständige Historie mit Suche, Ergebnis- und Serverfilter |
 | `GET /api/v1/jobs/violations` | verletzte Jobregeln je SQL-Instanz im rollierenden 24-Stunden-Fenster, optional für einen `server` |
+| `GET /api/v1/backups/servers` | Anzahl der Backups pro Server mit Datenbanken, Sicherungstypen und Regelbewertung |
+| `GET /api/v1/backups/history` | Chronologische Backuphistorie einer Datenbank, neueste Sicherung zuerst |
 | `GET /health/live` | Prozess-Liveness |
 | `GET /health/ready` | Readiness inklusive SQL-Verbindung im SQL-Modus |
 | `GET /openapi/v1.json` | OpenAPI-Beschreibung in der Development-Umgebung |
@@ -97,6 +100,8 @@ Listenendpunkte akzeptieren `search`, `environment`, `page`, `pageSize`, `sortBy
 Die Restoretest-Endpunkte akzeptieren `period` mit `365`, `730`, `1095`, `1825` oder `all`. Der Zeitraum ändert Kennzahlen, Zeitraumstatus und Restorehäufigkeit, nicht jedoch die Grundgesamtheit der Inventardatenbanken oder die vollständige Historie.
 
 Die Jobliste akzeptiert `search`, `server`, `sqlInstance` und `jobName`, `status` (`successful`, `not-successful`), `history` (`true` für alle Läufe), `page` und `pageSize`. Mit `includeMessage=false` werden die Agent-Meldungen weggelassen. Der Klick auf einen Job lädt die Historie über den exakten Server-, Instanz- und Jobfilter. Die SQL-Quellen und die benötigten Leseberechtigungen stehen im [SQL-Vertrag](database/README.md#sql-agent-jobs).
+
+Die Backupübersicht akzeptiert `historyDays` von 1 bis 90. Ohne Parameter zählt die API alle verfügbaren Sicherungen. Im Portal sind sieben Tage voreingestellt. Für die Historie sind `sqlInstance` und `databaseName` erforderlich. Optional sind `backupType` (`LOG`, `DIFF`, `FULL`) und `page` (ab 1, je 20 Einträge). Der [SQL-Vertrag](database/README.md#backups) beschreibt die Regelauswahl und Leserechte.
 
 ## Kubernetes
 
@@ -112,7 +117,7 @@ kubectl apply -k deploy/kubernetes/base
 
 - Unternehmens-Login über OIDC/Entra ID; dafür werden Tenant, Client-ID und DBA-Gruppe benötigt.
 - fachliche Ausgestaltung der einzelnen Tabs über die heute verfügbare Inventartabelle hinaus.
-- Backup- und Hochverfügbarkeitsmodule als nächste fachliche Ausbaustufen.
+- Hochverfügbarkeit als nächste fachliche Ausbaustufe.
 
 Vor einem zentralen Rollout muss die Authentifizierung aktiviert werden. Die jetzige Version ist für lokale Entwicklung beziehungsweise ein bereits vollständig abgeschottetes Testnetz gedacht.
 
