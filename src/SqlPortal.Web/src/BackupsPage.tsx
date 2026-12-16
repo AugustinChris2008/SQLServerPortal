@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { portalApi } from './api';
 import { BackupHistoryDialog } from './BackupHistoryDialog';
 import type { BackupDatabase, BackupServer, BackupTypeSummary } from './backupTypes';
-import { formatBerlinDateTime, formatNumber } from './format';
+import { formatBerlinDateTime, formatBerlinDateTimeShort, formatNumber } from './format';
 import { useJobData as usePortalData, useModalDialog } from './hooks';
 import { EnvironmentTag, ErrorState, Icon, LoadingState, MetricCard, PageTitle, Pagination, SearchInput, StatusPill } from './ui';
 import './backups.css';
@@ -11,6 +11,8 @@ const periods = [
   [1, 'Letzte 24 Stunden'], [3, 'Letzte 3 Tage'], [7, 'Letzte 7 Tage'],
   [30, 'Letzte 30 Tage'], [90, 'Letzte 90 Tage'], [0, 'Gesamte Historie'],
 ] as const;
+
+const databasePageSize = 20;
 
 const metrics = [
   { key: 'successful', label: 'Erfolgreich', icon: 'check', tone: 'green' },
@@ -120,7 +122,7 @@ function ServerDialog({ server, period, close }: { server: BackupServer; period:
   const matches = server.databases.filter(db =>
     (db.databaseName.toLowerCase().includes(query) || db.sqlInstance.toLowerCase().includes(query))
     && (!onlyViolations || db.types.some(type => type.isViolation)));
-  const totalPages = Math.ceil(matches.length / 10);
+  const totalPages = Math.ceil(matches.length / databasePageSize);
   return (
     <dialog ref={dialog} className="server-detail-modal jobs-dialog backup-dialog" aria-labelledby="backup-server-title"
       onCancel={event => { event.preventDefault(); close(); }}
@@ -137,18 +139,18 @@ function ServerDialog({ server, period, close }: { server: BackupServer; period:
             onChange={event => { setOnlyViolations(event.target.checked); setPage(1); }} />Nur mit Regelabweichung</label>
         </div>
         {!matches.length && <div role="status" className="jobs-empty">Keine passenden Datenbanken gefunden.</div>}
-        <div className="jobs-detail-list">
-          {matches.slice((page - 1) * 10, page * 10).map(db => (
-            <article key={JSON.stringify([db.sqlInstance, db.databaseName])} className="jobs-detail-result">
-              <header>
-                <div>
-                  <h3><button className="jobs-job-link" aria-haspopup="dialog" onClick={() => setDatabase(db)}>
-                    <span>{db.databaseName}</span><Icon name="chevron-right" size={16} />
+        <div className="jobs-detail-list backup-db-list">
+          {matches.slice((page - 1) * databasePageSize, page * databasePageSize).map(db => (
+            <article key={JSON.stringify([db.sqlInstance, db.databaseName])} className="jobs-detail-result backup-db">
+              <div className="backup-db__title">
+                <div className="backup-db__head">
+                  <h3 className="backup-db__name"><button className="jobs-job-link" aria-haspopup="dialog" onClick={() => setDatabase(db)}>
+                    <span>{db.databaseName}</span><Icon name="chevron-right" size={14} />
                   </button></h3>
-                  <p>{db.sqlInstance}</p>
+                  {db.environment && <EnvironmentTag value={db.environment} />}
                 </div>
-                {db.environment && <EnvironmentTag value={db.environment} />}
-              </header>
+                <p className="backup-db__instance" title={db.sqlInstance}>{db.sqlInstance}</p>
+              </div>
               <div className="backup-types">{db.types.map(type => <TypeSummary key={type.backupType} type={type} />)}</div>
             </article>
           ))}
@@ -163,16 +165,22 @@ function ServerDialog({ server, period, close }: { server: BackupServer; period:
 
 function TypeSummary({ type }: { type: BackupTypeSummary }) {
   const { backupType, successful, unsuccessful, lastSuccessUtc, isViolation, isExempt, maxAgeHours, ruleDescription } = type;
+  const rule = isExempt ? 'Ausnahme' : maxAgeHours === null ? 'Keine Regel' : `Max. ${maxAgeHours} h`;
+  const details = [
+    `${formatNumber(successful)} erfolgreich, ${formatNumber(unsuccessful)} nicht erfolgreich`,
+    lastSuccessUtc ? `Letzter Erfolg ${formatBerlinDateTime(lastSuccessUtc)}` : 'Kein Erfolg erfasst',
+    rule,
+    ruleDescription,
+  ].filter(Boolean).join(' · ');
   return (
-    <div className={isViolation ? 'backup-type backup-type--violation' : 'backup-type'}>
-      <div><strong>{backupType}</strong>
+    <div className={isViolation ? 'backup-type backup-type--violation' : 'backup-type'} title={details}>
+      <div className="backup-type__head"><strong>{backupType}</strong>
         {isViolation && <StatusPill tone="danger" status={lastSuccessUtc ? 'Überfällig' : 'Fehlt'} />}
       </div>
       <span>{formatNumber(successful)} erfolgreich · <span className={unsuccessful ? 'server-compliance-counts--danger' : ''}>
         {formatNumber(unsuccessful)} nicht erfolgreich</span></span>
-      <b>{lastSuccessUtc ? formatBerlinDateTime(lastSuccessUtc) : 'Kein Erfolg erfasst'}</b>
-      <span>{isExempt ? 'Ausnahme' : maxAgeHours === null ? 'Keine Regel' : `Max. ${maxAgeHours} h`}
-        {ruleDescription && ` · ${ruleDescription}`}</span>
+      <b>{lastSuccessUtc ? <time dateTime={lastSuccessUtc}>{formatBerlinDateTimeShort(lastSuccessUtc)}</time> : 'Kein Erfolg erfasst'}</b>
+      <span className="backup-type__rule">{rule}{ruleDescription && ` · ${ruleDescription}`}</span>
     </div>
   );
 }

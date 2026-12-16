@@ -19,3 +19,31 @@
   .backup-types { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .backup-type { gap: 4px; padding: 8px 10px; }
 }
+
+/* Kompakte Datenbankzeilen im Server-Dialog: Name links, FULL/DIFF/LOG rechts daneben. */
+.backup-dialog .jobs-detail-list.backup-db-list { gap: 6px; }
+.backup-dialog .jobs-detail-result.backup-db {
+  display: grid; grid-template-columns: minmax(0, 210px) minmax(0, 1fr);
+  align-items: start; gap: 6px 14px; padding: 8px 11px; border-radius: 8px;
+}
+.backup-db__title { min-width: 0; }
+.backup-db__head { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.backup-db__name { margin: 0; font-size: 13px; line-height: 1.25; overflow-wrap: anywhere; }
+.backup-db__instance { margin: 1px 0 0; color: var(--muted); font-size: 10px; line-height: 1.3; overflow-wrap: anywhere; }
+.backup-db .jobs-job-link { gap: 3px; padding: 0; }
+.backup-db .environment-tag { flex: none; padding: 1px 5px; font-size: 9px; }
+.backup-db .backup-types { margin-top: 0; gap: 6px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.backup-db .backup-type { gap: 1px; padding: 5px 7px; border-radius: 6px; font-size: 10px; line-height: 1.35; }
+.backup-db .backup-type > div { min-height: 0; gap: 4px; flex-wrap: nowrap; }
+.backup-db .backup-type strong { font-size: 10.5px; letter-spacing: .02em; }
+.backup-db .backup-type b { font-size: 10.5px; }
+.backup-db .backup-type .status-pill { min-height: 16px; padding: 0 5px; gap: 4px; font-size: 9px; }
+.backup-db .backup-type .status-pill > span { width: 4px; height: 4px; }
+.backup-type__rule { overflow: hidden; color: #7b8798; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 900px) {
+  .backup-dialog .jobs-detail-result.backup-db { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+@media (max-width: 760px) {
+  .backup-db .backup-types { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .backup-db .backup-type { padding: 5px 7px; }
+}

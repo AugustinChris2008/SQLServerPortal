@@ -41,6 +41,16 @@ export function formatBerlinDateTime(value: string | null): string {
   return value ? berlinDateTime.format(new Date(value)) : '–';
 }
 
+const berlinDateTimeShort = new Intl.DateTimeFormat('de-DE', {
+  timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: '2-digit',
+  hour: '2-digit', minute: '2-digit',
+});
+
+/** Kurzform für enge Listen, z. B. "15.12.26, 03:00". */
+export function formatBerlinDateTimeShort(value: string | null): string {
+  return value ? berlinDateTimeShort.format(new Date(value)) : '–';
+}
+
 export function formatDateTime(value: string | null): string {
   if (!value) return 'Nicht verfügbar';
   return new Intl.DateTimeFormat('de-DE', {
