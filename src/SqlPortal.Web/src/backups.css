@@ -15,6 +15,12 @@
 .backup-entry > p, .backup-entry details p { margin: 6px 0; line-height: 1.5; }
 .backup-entry details { margin-top: 9px; }
 .backup-entry summary { cursor: pointer; color: #197c64; font-weight: 650; }
+/* Serverübersicht: 5 Kacheln in einer Reihe. */
+.metric-grid.backup-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+@media (max-width: 1180px) {
+  .metric-grid.backup-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
 @media (max-width: 760px) {
   .backup-types { grid-template-columns: minmax(0, 1fr); gap: 6px; }
   .backup-type { gap: 4px; padding: 8px 10px; }

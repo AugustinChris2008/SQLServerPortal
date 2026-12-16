@@ -14,17 +14,34 @@ const periods = [
 
 const databasePageSize = 20;
 
-const metrics = [
-  { key: 'successful', label: 'Erfolgreich', icon: 'check', tone: 'green' },
-  { key: 'unsuccessful', label: 'Nicht erfolgreich', icon: 'alert', tone: 'red' },
-  { key: 'violations', label: 'Regelabweichungen', icon: 'clock', tone: 'amber' },
+const serverStatuses = [
+  { key: 'clean', label: 'Server erfolgreich', icon: 'check', tone: 'green' },
+  { key: 'failed', label: 'Server nicht erfolgreich', icon: 'alert', tone: 'red' },
+  { key: 'violated', label: 'Server mit Regelabweichung', icon: 'clock', tone: 'amber' },
+  { key: 'idle', label: 'Server ohne Sicherung', icon: 'backup', tone: 'violet' },
 ] as const;
+
+type ServerStatus = (typeof serverStatuses)[number]['key'];
+
+const statusDetails: Record<ServerStatus, string> = {
+  clean: 'Ohne Fehler und Abweichung',
+  failed: 'Min. 1 Fehler im Zeitraum',
+  violated: 'Regeln über gesamte Historie',
+  idle: 'Kein Ergebnis im Zeitraum',
+};
+
+const hasServerStatus: Record<ServerStatus, (server: BackupServer) => boolean> = {
+  clean: server => server.successful > 0 && server.unsuccessful === 0 && server.violations === 0,
+  failed: server => server.unsuccessful > 0,
+  violated: server => server.violations > 0,
+  idle: server => server.successful + server.unsuccessful === 0 && server.violations === 0,
+};
 
 export function BackupsPage() {
   const [days, setDays] = useState(7);
   const [revision, setRevision] = useState(0);
   const [search, setSearch] = useState('');
-  const [filter, setFilter] = useState<typeof metrics[number]['key'] | ''>('');
+  const [filter, setFilter] = useState<ServerStatus | ''>('');
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<BackupServer | null>(null);
   const fetchServers = useCallback((signal: AbortSignal) => portalApi.backupServers(days || undefined, signal), [days]);
@@ -34,7 +51,7 @@ export function BackupsPage() {
   const query = search.trim().toLowerCase();
   const servers = (data ?? []).filter(server => server.serverName.toLowerCase().includes(query)
     || server.databases.some(db => db.sqlInstance.toLowerCase().includes(query)));
-  const visible = servers.filter(server => !filter || server[filter] > 0);
+  const visible = servers.filter(server => !filter || hasServerStatus[filter](server));
   const totalPages = Math.max(1, Math.ceil(visible.length / 15));
   const currentPage = Math.min(page, totalPages);
 
@@ -43,13 +60,13 @@ export function BackupsPage() {
       <PageTitle eyebrow="Datensicherung" title="Backups"
         description="Sicherungen und Regelabweichungen pro Server. Alle Zeiten in Berliner Ortszeit."
         action={<button className="button button--secondary" onClick={refresh} disabled={loading}><Icon name="refresh" size={17} />Aktualisieren</button>} />
-      <section className="metric-grid jobs-metrics" aria-label="Backupübersicht">
+      <section className="metric-grid jobs-metrics backup-metrics" aria-label="Serverübersicht">
         <MetricCard icon="server" tone="blue" label="SQL Server" detail="Alle Server der Suche"
           value={loading || failed ? '–' : formatNumber(servers.length)} active={!filter} onClick={() => { setFilter(''); setPage(1); }} />
-        {metrics.map(({ key, label, icon, tone }) => (
+        {serverStatuses.map(({ key, label, icon, tone }) => (
           <MetricCard key={key} icon={icon} tone={tone} label={label}
-            value={loading || failed ? '–' : formatNumber(servers.reduce((sum, server) => sum + server[key], 0))}
-            detail={key === 'violations' ? 'Je Datenbank und Typ' : period}
+            value={loading || failed ? '–' : formatNumber(servers.filter(hasServerStatus[key]).length)}
+            detail={statusDetails[key]}
             active={filter === key} onClick={() => { setFilter(filter === key ? '' : key); setPage(1); }} />
         ))}
       </section>
