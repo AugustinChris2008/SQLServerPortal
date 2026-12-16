@@ -15,6 +15,16 @@
 .backup-entry > p, .backup-entry details p { margin: 6px 0; line-height: 1.5; }
 .backup-entry details { margin-top: 9px; }
 .backup-entry summary { cursor: pointer; color: #197c64; font-weight: 650; }
+/* Serverzeile: Regelabweichung direkt neben der Erfolgsquote. */
+.jobs-server-row .backup-row-score { min-width: 0; display: flex; align-items: center; gap: 12px; }
+.backup-row-score .server-compliance-score { flex: 1 1 auto; min-width: 0; }
+.backup-row-score .server-compliance-counts { flex: none; }
+.backup-row-score .status-pill { flex: none; }
+
+@media (max-width: 620px) {
+  .jobs-server-row .backup-row-score { grid-column: 1 / -1; }
+}
+
 /* Serverübersicht: 5 Kacheln in einer Reihe. */
 .metric-grid.backup-metrics { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 @media (max-width: 1180px) {

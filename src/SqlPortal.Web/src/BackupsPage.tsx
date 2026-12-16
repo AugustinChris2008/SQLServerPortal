@@ -114,15 +114,23 @@ function ServerRow({ server, open }: { server: BackupServer; open: () => void })
         </div>
         <span>{collectedAtUtc ? `Zuletzt erfasst ${formatBerlinDateTime(collectedAtUtc)}` : 'Keine Backupdaten erfasst'}</span>
       </div>
-      {total ? <div className="server-compliance-score">
-        <span>Erfolgsquote <b>{formatNumber(successful / total * 100, 1)} %</b></span>
-        <progress className="jobs-success-bar" max={total} value={successful} aria-label={`Erfolgsquote für ${serverName}`} />
-      </div> : <div className="server-compliance-counts">Keine Ergebnisse im Zeitraum</div>}
+      {total ? 
+      <div className="backup-row-score">
+        <div className="server-compliance-score">
+          <span>Erfolgsquote <b>{formatNumber(successful / total * 100, 1)} %</b></span>
+          <progress className="jobs-success-bar" max={total} value={successful} aria-label={`Erfolgsquote für ${serverName}`} />
+        </div>
+        <StatusPill tone={violations ? 'danger' : 'neutral'}
+          status={`${formatNumber(violations)} ${violations === 1 ? 'Regelabweichung' : 'Regelabweichungen'}`} />
+      </div>
+      : <div className="backup-row-score">
+        <div className="server-compliance-counts">Keine Ergebnisse im Zeitraum</div>
+        <StatusPill tone={violations ? 'danger' : 'neutral'}
+          status={`${formatNumber(violations)} ${violations === 1 ? 'Regelabweichung' : 'Regelabweichungen'}`} />
+      </div>}
       <div className="server-compliance-counts">
         <span>{formatNumber(successful)} erfolgreich</span>
         <span className={unsuccessful ? 'server-compliance-counts--danger' : ''}>{formatNumber(unsuccessful)} nicht erfolgreich</span>
-        <StatusPill tone={violations ? 'danger' : 'neutral'}
-          status={`${formatNumber(violations)} ${violations === 1 ? 'Regelabweichung' : 'Regelabweichungen'}`} />
       </div>
       <Icon name="chevron-right" size={17} />
     </button>
