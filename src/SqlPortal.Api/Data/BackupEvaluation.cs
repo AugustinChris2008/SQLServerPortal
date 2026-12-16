@@ -9,14 +9,27 @@ internal sealed record BackupTotals(string SqlInstance, string DatabaseName, str
     int Successful, int Unsuccessful, DateTimeOffset? LastSuccessUtc, DateTimeOffset? CollectedAtUtc);
 
 internal sealed record BackupRule(string? Environment, string? ClusterType, string? Edition,
-    string? SqlInstance, string? DatabaseName, string? BackupType, int? MaxAgeHours, string? Description)
+    string? SqlInstance, string? DatabaseName, string? DatabaseType, string? BackupType,
+    int? MaxAgeHours, string? Description)
 {
+    private static readonly string[] SystemDatabases = ["master", "model", "msdb", "tempdb"];
+
     private static bool Matches(string? selector, string? value) =>
         string.IsNullOrWhiteSpace(selector) || string.Equals(selector.Trim(), value, StringComparison.OrdinalIgnoreCase);
 
+    // System databases (master, model, msdb, tempdb) never take LOG backups.
+    // The classification derives from the database name so rules can target each group.
+    internal static string Classify(string? databaseName)
+    {
+        var name = databaseName?.Trim();
+        return !string.IsNullOrWhiteSpace(name) && SystemDatabases.Contains(name, StringComparer.OrdinalIgnoreCase)
+            ? "System" : "User";
+    }
+
     public bool AppliesTo(BackupInventory db, string type) =>
         Matches(DatabaseName, db.DatabaseName) && Matches(SqlInstance, db.SqlInstance) &&
-        Matches(BackupType, type) && Matches(Environment, db.Environment) &&
+        Matches(BackupType, type) && Matches(DatabaseType, Classify(db.DatabaseName)) &&
+        Matches(Environment, db.Environment) &&
         Matches(ClusterType, db.ClusterType) && Matches(Edition, db.Edition);
 
     // Database exceptions take precedence over instance rules, then narrower classifications win.
@@ -24,6 +37,7 @@ internal sealed record BackupRule(string? Environment, string? ClusterType, stri
         (string.IsNullOrWhiteSpace(DatabaseName) ? 0 : 16) +
         (string.IsNullOrWhiteSpace(SqlInstance) ? 0 : 8) +
         (string.IsNullOrWhiteSpace(BackupType) ? 0 : 4) +
+        (string.IsNullOrWhiteSpace(DatabaseType) ? 0 : 2) +
         (string.IsNullOrWhiteSpace(Environment) ? 0 : 1) +
         (string.IsNullOrWhiteSpace(ClusterType) ? 0 : 1) +
         (string.IsNullOrWhiteSpace(Edition) ? 0 : 1);

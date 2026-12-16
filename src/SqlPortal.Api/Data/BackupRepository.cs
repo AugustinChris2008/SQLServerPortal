@@ -51,7 +51,7 @@ public sealed class BackupRepository(IConfiguration configuration, TimeProvider 
         WHERE i.rn = 1
         ORDER BY i.scan_date DESC;
 
-        SELECT Environment, ClusterType, Edition, SqlInstance, DatabaseName, BackupType, MaxAgeHours, Description
+        SELECT Environment, ClusterType, Edition, SqlInstance, DatabaseName, DatabaseType, BackupType, MaxAgeHours, Description
         FROM dbo.BackupRules;
         """;
 

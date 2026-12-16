@@ -15,10 +15,10 @@ public sealed class DemoBackupRepository(TimeProvider clock) : IBackupRepository
 
     private static readonly BackupRule[] Rules =
     [
-        new(null, null, null, null, null, "FULL", 336, "FULL max. 2 Wochen"),
-        new("PROD", null, null, null, null, "FULL", 192, "PROD · FULL max. 8 Tage"),
-        new("PROD", null, null, null, null, "LOG", 1, "Stündliche Logs"),
-        new(null, null, null, null, "model", "LOG", null, "Systemdatenbank")
+        new(null, null, null, null, null, null, "FULL", 336, "FULL max. 2 Wochen"),
+        new("PROD", null, null, null, null, null, "FULL", 192, "PROD · FULL max. 8 Tage"),
+        new("PROD", null, null, null, null, "User", "LOG", 1, "Stündliche Logs"),
+        new(null, null, null, null, "model", "System", "LOG", null, "Systemdatenbank")
     ];
 
     private readonly DateTimeOffset _collected = clock.GetUtcNow().AddMinutes(-5);
