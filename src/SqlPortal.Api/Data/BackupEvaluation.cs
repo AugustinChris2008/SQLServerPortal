@@ -97,8 +97,11 @@ internal static class BackupEvaluation
                         var last = row?.LastSuccessUtc;
                         var violation = rule?.MaxAgeHours is int hours &&
                             (!last.HasValue || (now - last.Value).TotalHours > hours);
+                        // Only servers listed in BackupExcludedServers count as exceptions.
+                        // A rule with NULL MaxAgeHours simply means "no evaluation", labelled as
+                        // "Keine Prüfung" in the UI instead of an exemption.
                         return new BackupTypeSummary(type, row?.Successful ?? 0, row?.Unsuccessful ?? 0,
-                            last, rule?.MaxAgeHours, rule?.Description, rule is { MaxAgeHours: null }, violation);
+                            last, rule?.MaxAgeHours, rule?.Description, false, violation);
                     }).ToArray();
                     if (excludedReason is not null)
                         summaries = summaries.Select(summary =>

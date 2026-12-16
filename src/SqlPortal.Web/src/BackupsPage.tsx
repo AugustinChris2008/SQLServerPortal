@@ -211,13 +211,14 @@ function TypeChip({ type }: { type: BackupTypeSummary }) {
   const details = [
     `${formatNumber(successful)} erfolgreich, ${formatNumber(unsuccessful)} nicht erfolgreich`,
     lastSuccessUtc ? `Letzter Erfolg ${formatBerlinDateTime(lastSuccessUtc)}` : 'Kein Erfolg erfasst',
-    isExempt ? 'Ausnahme' : maxAgeHours === null ? 'Keine Regel' : `Max. ${maxAgeHours} h`,
+    isExempt ? 'Server-Ausnahme (BackupExcludedServers)'
+      : maxAgeHours === null ? 'Keine prüfende Regel' : `Max. ${maxAgeHours} h`,
     ruleDescription,
   ].filter(Boolean).join(' · ');
   let text: string;
   if (isViolation) text = lastSuccessUtc ? `${formatOverdueShort(lastSuccessUtc)} überfällig` : 'Fehlt';
   else if (lastSuccessUtc) text = formatRelativeShort(lastSuccessUtc);
-  else text = isExempt ? 'Ausnahme' : maxAgeHours === null ? 'Keine Regel' : 'Kein Erfolg erfasst';
+  else text = isExempt ? 'Ausnahme' : 'Keine Prüfung';
   if (unsuccessful > 0) text += ` · ${formatNumber(unsuccessful)} ✗`;
   const state = isViolation ? 'danger' : lastSuccessUtc ? 'ok' : 'muted';
   return (
