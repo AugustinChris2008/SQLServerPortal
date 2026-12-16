@@ -106,6 +106,7 @@ main { min-width: 0; width: 100%; max-width: 1560px; margin: 0 auto; padding: 42
 .metric-grid { margin-bottom: 20px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
 .configuration-metric-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .dashboard-metric-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.metric-grid--five { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .metric-card { min-height: 112px; padding: 20px; display: flex; align-items: flex-start; gap: 15px; text-align: left; border: 1px solid #e8ecf1; border-radius: 12px; background: var(--surface); box-shadow: 0 1px 2px rgb(16 24 39 / 2%); }
 .metric-card--button { width: 100%; color: inherit; transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
 .metric-card--button:hover { transform: translateY(-2px); border-color: #d8dee7; box-shadow: var(--shadow); }

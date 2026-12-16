@@ -8,7 +8,6 @@ import { EnvironmentTag, ErrorState, Icon, LoadingState, MetricCard, PageTitle, 
 
 const serverPageSize = 15;
 const unknownEnvironment = 'Nicht klassifiziert';
-const unknownServerType = 'Nicht ermittelt';
 
 export function JobsPage({ initialFilters }: { initialFilters: URLSearchParams }) {
   const requestedStatus = initialFilters.get('status');
@@ -18,8 +17,6 @@ export function JobsPage({ initialFilters }: { initialFilters: URLSearchParams }
   const [evaluation, setEvaluation] = useState(
     initialStatus === 'not-successful' && initialHistory ? 'history' : initialStatus,
   );
-  const [environment, setEnvironment] = useState('');
-  const [serverType, setServerType] = useState('');
   const [page, setPage] = useState(1);
   const [revision, setRevision] = useState(0);
   const [historyDays, setHistoryDays] = useState(7);
@@ -45,14 +42,8 @@ export function JobsPage({ initialFilters }: { initialFilters: URLSearchParams }
   const normalizedSearch = search.trim().toLocaleLowerCase();
   const candidateServers = allServers.filter((server) =>
     server.totalJobs > 0 || violationCounts.has(server.serverName));
-  const environments = [...new Set([environment, ...candidateServers.map((server) => server.environment ?? unknownEnvironment)])]
-    .filter(Boolean).sort();
-  const serverTypes = [...new Set([serverType, ...candidateServers.map((server) => server.serverType ?? unknownServerType)])]
-    .filter(Boolean).sort();
   const scopedServers = candidateServers.filter((server) =>
-    server.serverName.toLocaleLowerCase().includes(normalizedSearch)
-    && (!environment || (server.environment ?? unknownEnvironment) === environment)
-    && (!serverType || (server.serverType ?? unknownServerType) === serverType));
+    server.serverName.toLocaleLowerCase().includes(normalizedSearch));
   const metrics = [
     { status: 'not-successful', label: 'Nicht alle Jobs erfolgreich', icon: 'alert', tone: 'red',
       matches: (server: JobServerSummary) => server.successfulJobs < server.totalJobs },
@@ -82,7 +73,10 @@ export function JobsPage({ initialFilters }: { initialFilters: URLSearchParams }
         description="Jobs und Regelabweichungen pro Server."
         action={<button className="button button--secondary" onClick={refresh} disabled={loading}><Icon name="refresh" size={17} />Aktualisieren</button>}
       />
-      <section className="metric-grid jobs-metrics" aria-label="Jobstatus nach Servern">
+      <section className="metric-grid jobs-metrics metric-grid--five" aria-label="Jobstatus nach Servern">
+        <MetricCard icon="server" tone="blue" label="SQL Server" detail="Alle Server der Suche"
+          value={loading || failed ? '–' : formatNumber(scopedServers.length)} active={evaluation === ''}
+          onClick={() => { setEvaluation(''); setPage(1); }} />
         {metrics.map(({ status, label, icon, tone, matches }) => {
           const usesRules = status === 'rules' || status === 'missing';
           const unavailable = servers.loading || servers.failed || (usesRules && (violations.loading || violations.failed));
@@ -111,31 +105,6 @@ export function JobsPage({ initialFilters }: { initialFilters: URLSearchParams }
               <option value={7}>Letzte 7 Tage</option>
               <option value={30}>Letzte 30 Tage</option>
               <option value={90}>Letzte 90 Tage</option>
-            </select>
-          </label>
-          <label className="select-field">
-            <span id="jobs-server-status-label">Serverstatus</span>
-            <select aria-labelledby="jobs-server-status-label" value={evaluation} onChange={(event) => { setEvaluation(event.target.value); setPage(1); }}>
-              <option value="">Alle Server</option>
-              <option value="successful">Alle letzten Läufe erfolgreich</option>
-              <option value="not-successful">Letzter Lauf nicht erfolgreich</option>
-              <option value="rules">Mit Regelabweichungen</option>
-              <option value="missing">Mit ausgebliebenen Läufen</option>
-              <option value="history">Nicht erfolgreiche Läufe in der Historie</option>
-            </select>
-          </label>
-          <label className="select-field">
-            <span id="jobs-environment-label">Umgebung</span>
-            <select aria-labelledby="jobs-environment-label" value={environment} onChange={(event) => { setEnvironment(event.target.value); setPage(1); }}>
-              <option value="">Alle Umgebungen</option>
-              {environments.map((value) => <option key={value}>{value}</option>)}
-            </select>
-          </label>
-          <label className="select-field">
-            <span id="jobs-server-type-label">Servertyp</span>
-            <select aria-labelledby="jobs-server-type-label" value={serverType} onChange={(event) => { setServerType(event.target.value); setPage(1); }}>
-              <option value="">Alle Servertypen</option>
-              {serverTypes.map((value) => <option key={value}>{value}</option>)}
             </select>
           </label>
         </div>
