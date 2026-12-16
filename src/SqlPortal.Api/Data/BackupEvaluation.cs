@@ -45,12 +45,13 @@ internal static class BackupEvaluation
         var known = inventory.ToArray();
         var instances = known.DistinctBy(db => db.SqlInstance, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(db => db.SqlInstance, StringComparer.OrdinalIgnoreCase);
-        // A newly reported database can precede its inventory scan. Rules still apply to its instance.
-        var reported = reports.Select(group => group.First()).Select(row =>
-            instances.TryGetValue(row.SqlInstance, out var instance)
+        // Only databases contained in BackupReport are shown and evaluated. The inventory view
+        // (v_SQLPortalDataOverview) enriches reported rows with environment and edition where possible;
+        // inventory-only servers without any BackupReport row are deliberately left out.
+        var databases = reports.Select(group => group.First())
+            .Select(row => instances.TryGetValue(row.SqlInstance, out var instance)
                 ? instance with { DatabaseName = row.DatabaseName }
-                : new BackupInventory(row.SqlInstance, row.DatabaseName, null, null, null));
-        var databases = known.Concat(reported)
+                : new BackupInventory(row.SqlInstance, row.DatabaseName, null, null, null))
             .DistinctBy(db => Key(db.SqlInstance, db.DatabaseName))
             .OrderBy(db => db.SqlInstance, StringComparer.OrdinalIgnoreCase)
             .ThenBy(db => db.DatabaseName, StringComparer.OrdinalIgnoreCase);
