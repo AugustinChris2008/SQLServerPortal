@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { portalApi } from './api';
 import { BackupHistoryDialog } from './BackupHistoryDialog';
 import type { BackupDatabase, BackupServer, BackupTypeSummary } from './backupTypes';
-import { formatBerlinDateTime, formatBerlinDateTimeShort, formatNumber } from './format';
+import { formatBerlinDateTime, formatNumber, formatOverdueShort, formatRelativeShort } from './format';
 import { useJobData as usePortalData, useModalDialog } from './hooks';
 import { EnvironmentTag, ErrorState, Icon, LoadingState, MetricCard, PageTitle, Pagination, SearchInput, StatusPill } from './ui';
 import './backups.css';
@@ -162,19 +162,24 @@ function ServerDialog({ server, period, close }: { server: BackupServer; period:
             onChange={event => { setOnlyViolations(event.target.checked); setPage(1); }} />Nur mit Regelabweichung</label>
         </div>
         {!matches.length && <div role="status" className="jobs-empty">Keine passenden Datenbanken gefunden.</div>}
-        <div className="jobs-detail-list backup-db-list">
+        {!!matches.length && (
+          <p className="backup-db-summary">
+            <span><strong>{formatNumber(matches.length)}</strong> {matches.length === 1 ? 'Datenbank' : 'Datenbanken'}</span>
+            <span><strong>{formatNumber(matches.filter(db => db.types.some(type => type.isViolation)).length)}</strong> mit Regelabweichung</span>
+          </p>
+        )}
+        <div className="backup-db-cards">
           {matches.slice((page - 1) * databasePageSize, page * databasePageSize).map(db => (
-            <article key={JSON.stringify([db.sqlInstance, db.databaseName])} className="jobs-detail-result backup-db">
-              <div className="backup-db__title">
-                <div className="backup-db__head">
-                  <h3 className="backup-db__name"><button className="jobs-job-link" aria-haspopup="dialog" onClick={() => setDatabase(db)}>
-                    <span>{db.databaseName}</span><Icon name="chevron-right" size={14} />
-                  </button></h3>
-                  {db.environment && <EnvironmentTag value={db.environment} />}
-                </div>
-                <p className="backup-db__instance" title={db.sqlInstance}>{db.sqlInstance}</p>
-              </div>
-              <div className="backup-types">{db.types.map(type => <TypeSummary key={type.backupType} type={type} />)}</div>
+            <article key={JSON.stringify([db.sqlInstance, db.databaseName])} className="backup-db-card">
+              <header className="backup-db-card__head">
+                <span className={`backup-db-card__dot backup-db-card__dot--${db.types.some(type => type.isViolation) ? 'danger' : 'ok'}`} aria-hidden="true" />
+                <button className="backup-db-card__link" aria-haspopup="dialog" onClick={() => setDatabase(db)}>
+                  {db.databaseName}
+                </button>
+                {db.environment && <EnvironmentTag value={db.environment} />}
+              </header>
+              <p className="backup-db-card__instance" title={db.sqlInstance}>{db.sqlInstance}</p>
+              <div className="backup-chip-row">{db.types.map(type => <TypeChip key={type.backupType} type={type} />)}</div>
             </article>
           ))}
         </div>
@@ -186,24 +191,24 @@ function ServerDialog({ server, period, close }: { server: BackupServer; period:
   );
 }
 
-function TypeSummary({ type }: { type: BackupTypeSummary }) {
+function TypeChip({ type }: { type: BackupTypeSummary }) {
   const { backupType, successful, unsuccessful, lastSuccessUtc, isViolation, isExempt, maxAgeHours, ruleDescription } = type;
-  const rule = isExempt ? 'Ausnahme' : maxAgeHours === null ? 'Keine Regel' : `Max. ${maxAgeHours} h`;
   const details = [
     `${formatNumber(successful)} erfolgreich, ${formatNumber(unsuccessful)} nicht erfolgreich`,
     lastSuccessUtc ? `Letzter Erfolg ${formatBerlinDateTime(lastSuccessUtc)}` : 'Kein Erfolg erfasst',
-    rule,
+    isExempt ? 'Ausnahme' : maxAgeHours === null ? 'Keine Regel' : `Max. ${maxAgeHours} h`,
     ruleDescription,
   ].filter(Boolean).join(' · ');
+  let text: string;
+  if (isViolation) text = lastSuccessUtc ? `${formatOverdueShort(lastSuccessUtc)} überfällig` : 'Fehlt';
+  else if (lastSuccessUtc) text = formatRelativeShort(lastSuccessUtc);
+  else text = isExempt ? 'Ausnahme' : maxAgeHours === null ? 'Keine Regel' : 'Kein Erfolg erfasst';
+  if (unsuccessful > 0) text += ` · ${formatNumber(unsuccessful)} ✗`;
+  const state = isViolation ? 'danger' : lastSuccessUtc ? 'ok' : 'muted';
   return (
-    <div className={isViolation ? 'backup-type backup-type--violation' : 'backup-type'} title={details}>
-      <div className="backup-type__head"><strong>{backupType}</strong>
-        {isViolation && <StatusPill tone="danger" status={lastSuccessUtc ? 'Überfällig' : 'Fehlt'} />}
-      </div>
-      <span>{formatNumber(successful)} erfolgreich · <span className={unsuccessful ? 'server-compliance-counts--danger' : ''}>
-        {formatNumber(unsuccessful)} nicht erfolgreich</span></span>
-      <b>{lastSuccessUtc ? <time dateTime={lastSuccessUtc}>{formatBerlinDateTimeShort(lastSuccessUtc)}</time> : 'Kein Erfolg erfasst'}</b>
-      <span className="backup-type__rule">{rule}{ruleDescription && ` · ${ruleDescription}`}</span>
-    </div>
+    <span className={`backup-chip backup-chip--${state}`} title={details}>
+      <strong>{backupType}</strong>
+      <small>{text}</small>
+    </span>
   );
 }

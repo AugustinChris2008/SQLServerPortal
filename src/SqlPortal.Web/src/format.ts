@@ -51,6 +51,27 @@ export function formatBerlinDateTimeShort(value: string | null): string {
   return value ? berlinDateTimeShort.format(new Date(value)) : '–';
 }
 
+/** Kompakte relative Zeit für Chips, z. B. "vor 3 Std.". */
+export function formatRelativeShort(value: string | null): string {
+  if (!value) return '–';
+  const minutes = Math.round((Date.now() - new Date(value).getTime()) / 60_000);
+  if (minutes < 1) return 'gerade eben';
+  if (minutes < 60) return `vor ${minutes} Min.`;
+  const hours = Math.round(minutes / 60);
+  if (hours < 24) return `vor ${hours} Std.`;
+  const days = Math.round(hours / 24);
+  if (days < 31) return `vor ${days} T.`;
+  const date = new Date(value);
+  const two = (input: number) => String(input).padStart(2, '0');
+  return `${two(date.getDate())}.${two(date.getMonth() + 1)}.${two(date.getFullYear() % 100)}`;
+}
+
+/** Überfälligkeit in Kurzform, z. B. "3 T.". */
+export function formatOverdueShort(value: string): string {
+  const hours = Math.max(1, (Date.now() - new Date(value).getTime()) / 3_600_000);
+  return hours < 24 ? `${Math.round(hours)} Std.` : `${Math.round(hours / 24)} T.`;
+}
+
 export function formatDateTime(value: string | null): string {
   if (!value) return 'Nicht verfügbar';
   return new Intl.DateTimeFormat('de-DE', {
