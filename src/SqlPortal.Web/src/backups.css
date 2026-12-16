@@ -25,6 +25,8 @@
 .backup-chip--muted { color: #64707f; background: #eef1f4; border-color: #e2e7ec; }
 
 /* Backuphistorie */
+.backup-dialog-exclusion { margin: 0; padding: 7px 11px; border-radius: 8px; background: #eef1f4; color: #536075; font-size: 11px; line-height: 1.5; }
+.backup-dialog-exclusion strong { color: var(--ink-soft); }
 .backup-switch { display: flex; gap: 4px; background: #edf1f4; border-radius: 8px; padding: 4px; margin-bottom: 12px; }
 .backup-switch button { background: transparent; border: 0; border-radius: 6px; flex: 1; padding: 8px; font-size: 12px; font-weight: 650; color: #536075; }
 .backup-switch button[aria-pressed=true] { background: white; color: #197c64; box-shadow: 0 1px 3px #1623341a; }

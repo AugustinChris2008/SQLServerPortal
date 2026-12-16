@@ -31,10 +31,12 @@ const statusDetails: Record<ServerStatus, string> = {
 };
 
 const hasServerStatus: Record<ServerStatus, (server: BackupServer) => boolean> = {
-  clean: server => server.successful > 0 && server.unsuccessful === 0 && server.violations === 0,
-  failed: server => server.unsuccessful > 0,
+  clean: server => !!server.exclusionReason
+    || (server.successful > 0 && server.unsuccessful === 0 && server.violations === 0),
+  failed: server => !server.exclusionReason && server.unsuccessful > 0,
   violated: server => server.violations > 0,
-  idle: server => server.successful + server.unsuccessful === 0 && server.violations === 0,
+  idle: server => !server.exclusionReason
+    && server.successful + server.unsuccessful === 0 && server.violations === 0,
 };
 
 export function BackupsPage() {
@@ -101,7 +103,7 @@ export function BackupsPage() {
 }
 
 function ServerRow({ server, open }: { server: BackupServer; open: () => void }) {
-  const { serverName, successful, unsuccessful, violations, databases, collectedAtUtc } = server;
+  const { serverName, successful, unsuccessful, violations, databases, collectedAtUtc, exclusionReason } = server;
   const total = successful + unsuccessful;
   const environments = new Set(databases.map(db => db.environment).filter(Boolean));
   return (
@@ -114,7 +116,13 @@ function ServerRow({ server, open }: { server: BackupServer; open: () => void })
         </div>
         <span>{collectedAtUtc ? `Zuletzt erfasst ${formatBerlinDateTime(collectedAtUtc)}` : 'Keine Backupdaten erfasst'}</span>
       </div>
-      {total ? <div className="server-compliance-score">
+      {exclusionReason ? <div className="server-compliance-score">
+        <span className="backup-score-head">
+          <span>Erfolgsquote <b>100 %</b></span>
+          <StatusPill tone="neutral" status={exclusionReason} />
+        </span>
+        <progress className="jobs-success-bar" max={1} value={1} aria-label={`Erfolgsquote für ${serverName}`} />
+      </div> : total ? <div className="server-compliance-score">
         <span className="backup-score-head">
           <span>Erfolgsquote <b>{formatNumber(successful / total * 100, 1)} %</b></span>
           <StatusPill tone={violations ? 'danger' : 'neutral'}
@@ -127,8 +135,12 @@ function ServerRow({ server, open }: { server: BackupServer; open: () => void })
           status={`${formatNumber(violations)} ${violations === 1 ? 'Regelabweichung' : 'Regelabweichungen'}`} />
       </div>}
       <div className="server-compliance-counts">
-        <span>{formatNumber(successful)} erfolgreich</span>
-        <span className={unsuccessful ? 'server-compliance-counts--danger' : ''}>{formatNumber(unsuccessful)} nicht erfolgreich</span>
+        {exclusionReason
+          ? <span>{exclusionReason}: Backups laufen auf dem Clusterpartner, keine eigenen Sicherungen</span>
+          : <>
+            <span>{formatNumber(successful)} erfolgreich</span>
+            <span className={unsuccessful ? 'server-compliance-counts--danger' : ''}>{formatNumber(unsuccessful)} nicht erfolgreich</span>
+          </>}
       </div>
       <Icon name="chevron-right" size={17} />
     </button>
@@ -152,7 +164,10 @@ function ServerDialog({ server, period, close }: { server: BackupServer; period:
       onClick={event => { if (event.target === event.currentTarget) close(); }}>
       <header className="server-detail-modal__header">
         <div><span className="eyebrow">Datenbanksicherungen</span><h2 id="backup-server-title">{server.serverName}</h2>
-          <p>{period} · Letzter Erfolg aus der gesamten Historie in Berliner Zeit</p></div>
+          <p>{period} · Letzter Erfolg aus der gesamten Historie in Berliner Zeit</p>
+          {server.exclusionReason && <p className="backup-dialog-exclusion">
+            <strong>{server.exclusionReason}</strong> · Backups werden über den Clusterpartner ausgeführt.
+            Regelbewertung ausgenommen, Erfolgsquote 100 %.</p>}</div>
         <button className="icon-button" aria-label="Datenbankübersicht schließen" onClick={close}><Icon name="close" /></button>
       </header>
       <div className="server-detail-modal__body">

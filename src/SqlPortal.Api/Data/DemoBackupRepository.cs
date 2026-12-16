@@ -54,7 +54,7 @@ public sealed class DemoBackupRepository(TimeProvider clock) : IBackupRepository
                 period.Count(run => run.Status == "SUCCESS"), period.Count(run => run.Status != "SUCCESS"),
                 group.Where(run => run.Status == "SUCCESS").Max(run => run.EndTimeUtc), _collected);
         }));
-        return Task.FromResult(BackupEvaluation.Evaluate(Inventory, totals, Rules, now));
+        return Task.FromResult(BackupEvaluation.Evaluate(Inventory, totals, Rules, Array.Empty<BackupExcludedServer>(), now));
     }
 
     public Task<PagedResult<BackupRun>> GetHistoryAsync(BackupHistoryQuery query, CancellationToken cancellationToken)

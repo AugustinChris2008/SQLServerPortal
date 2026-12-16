@@ -43,12 +43,14 @@ internal sealed record BackupRule(string? Environment, string? ClusterType, stri
         (string.IsNullOrWhiteSpace(Edition) ? 0 : 1);
 }
 
+internal sealed record BackupExcludedServer(string SqlInstance, string Reason);
+
 internal static class BackupEvaluation
 {
     internal static readonly string[] Types = ["LOG", "DIFF", "FULL"];
 
     public static IReadOnlyList<BackupServer> Evaluate(IEnumerable<BackupInventory> inventory,
-        IEnumerable<BackupTotals> totals, IEnumerable<BackupRule> rules, DateTimeOffset now)
+        IEnumerable<BackupTotals> totals, IEnumerable<BackupRule> rules, IEnumerable<BackupExcludedServer> excluded, DateTimeOffset now)
     {
         static (string, string) Key(string instance, string name) =>
             (instance.ToUpperInvariant(), name.ToUpperInvariant());
@@ -56,6 +58,13 @@ internal static class BackupEvaluation
         var orderedRules = rules.OrderByDescending(rule => rule.Priority)
             .ThenBy(rule => rule.MaxAgeHours).ThenBy(rule => rule.Description, StringComparer.Ordinal).ToArray();
         var reports = totals.ToLookup(row => Key(row.SqlInstance, row.DatabaseName));
+        // Excluded servers (dbo.BackupExcludedServers) stay visible but are exempt from rule
+        // evaluation - e.g. cluster nodes where the partner runs all backups.
+        var exclusions = excluded.Where(row => !string.IsNullOrWhiteSpace(row.SqlInstance))
+            .Select(row => (Key: row.SqlInstance.Split('\\', 2)[0].Trim(), row.Reason))
+            .Where(row => row.Key.Length > 0 && !string.IsNullOrWhiteSpace(row.Reason))
+            .GroupBy(row => row.Key, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First().Reason.Trim(), StringComparer.OrdinalIgnoreCase);
         var known = inventory.ToArray();
         var instances = known.DistinctBy(db => db.SqlInstance, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(db => db.SqlInstance, StringComparer.OrdinalIgnoreCase);
@@ -75,6 +84,7 @@ internal static class BackupEvaluation
             {
                 var entries = new List<BackupDatabase>();
                 DateTimeOffset? collected = null;
+                var excludedReason = exclusions.TryGetValue(server.Key, out var reason) ? reason : null;
                 foreach (var db in server)
                 {
                     var rows = reports[Key(db.SqlInstance, db.DatabaseName)];
@@ -90,11 +100,14 @@ internal static class BackupEvaluation
                         return new BackupTypeSummary(type, row?.Successful ?? 0, row?.Unsuccessful ?? 0,
                             last, rule?.MaxAgeHours, rule?.Description, rule is { MaxAgeHours: null }, violation);
                     }).ToArray();
+                    if (excludedReason is not null)
+                        summaries = summaries.Select(summary =>
+                            summary with { IsExempt = true, IsViolation = false }).ToArray();
                     entries.Add(new BackupDatabase(db.SqlInstance, db.DatabaseName, db.Environment, summaries));
                 }
                 var all = entries.SelectMany(db => db.Types).ToArray();
                 return new BackupServer(server.Key, all.Sum(row => row.Successful), all.Sum(row => row.Unsuccessful),
-                    all.Count(row => row.IsViolation), collected, entries);
+                    all.Count(row => row.IsViolation), collected, excludedReason, entries);
             }).ToArray();
     }
 }

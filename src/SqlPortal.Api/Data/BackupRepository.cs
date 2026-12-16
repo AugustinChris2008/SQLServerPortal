@@ -55,6 +55,15 @@ public sealed class BackupRepository(IConfiguration configuration, TimeProvider 
         FROM dbo.BackupRules;
         """;
 
+    // Cluster nodes whose backups run on the partner (SEC). They stay visible but are exempt.
+    private const string ExcludedSql = """
+        IF OBJECT_ID('dbo.BackupExcludedServers') IS NOT NULL
+            SELECT SqlInstance, Reason FROM dbo.BackupExcludedServers
+            WHERE NULLIF(TRIM(SqlInstance), '') IS NOT NULL;
+        ELSE
+            SELECT SqlInstance = CAST(NULL AS nvarchar(256)), Reason = CAST(NULL AS nvarchar(400)) WHERE 1 = 0;
+        """;
+
     // A source can send the same run in successive collections. Keep unidentifiable rows individually.
     private const string ReportCte = """
         WITH Reports AS (
@@ -90,7 +99,7 @@ public sealed class BackupRepository(IConfiguration configuration, TimeProvider 
                 CollectedAtUtc = CAST(MAX(CollectedAt) AS datetimeoffset)
             FROM Runs
             GROUP BY InstanceKey, DbKey, TypeKey;
-            """;
+            """ + "\n" + ExcludedSql;
         var now = clock.GetUtcNow();
         var parameters = new { Now = now.UtcDateTime, Since = historyDays is int days ? now.UtcDateTime.AddDays(-days) : (DateTime?)null };
         await using var connection = new SqlConnection(_connectionString);
@@ -98,7 +107,8 @@ public sealed class BackupRepository(IConfiguration configuration, TimeProvider 
         var inventory = await grid.ReadAsync<BackupInventory>();
         var rules = await grid.ReadAsync<BackupRule>();
         var totals = await grid.ReadAsync<BackupTotals>();
-        return BackupEvaluation.Evaluate(inventory, totals, rules, now);
+        var excluded = await grid.ReadAsync<BackupExcludedServer>();
+        return BackupEvaluation.Evaluate(inventory, totals, rules, excluded, now);
     }
 
     public async Task<PagedResult<BackupRun>> GetHistoryAsync(BackupHistoryQuery query, CancellationToken cancellationToken)

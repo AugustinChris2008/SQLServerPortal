@@ -2,7 +2,7 @@ namespace SqlPortal.Api.Models;
 
 public sealed record BackupServer(
     string ServerName, int Successful, int Unsuccessful, int Violations,
-    DateTimeOffset? CollectedAtUtc, IReadOnlyList<BackupDatabase> Databases);
+    DateTimeOffset? CollectedAtUtc, string? ExclusionReason, IReadOnlyList<BackupDatabase> Databases);
 
 public sealed record BackupDatabase(
     string SqlInstance, string DatabaseName, string? Environment,

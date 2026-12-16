@@ -6,6 +6,7 @@ export interface BackupServer {
   unsuccessful: number;
   violations: number;
   collectedAtUtc: string | null;
+  exclusionReason: string | null;
   databases: BackupDatabase[];
 }
 
