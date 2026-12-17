@@ -192,9 +192,9 @@ function ServerDialog({ server, period, close }: { server: BackupServer; period:
                   {db.databaseName}
                 </button>
                 {db.environment && <EnvironmentTag value={db.environment} />}
+                <div className="backup-chip-row">{db.types.map(type => <TypeChip key={type.backupType} type={type} />)}</div>
               </header>
               <p className="backup-db-card__instance" title={db.sqlInstance}>{db.sqlInstance}</p>
-              <div className="backup-chip-row">{db.types.map(type => <TypeChip key={type.backupType} type={type} />)}</div>
             </article>
           ))}
         </div>
